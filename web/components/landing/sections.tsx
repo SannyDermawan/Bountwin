@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, GitMerge, GitPullRequest, Lock, MessageSquareWarning, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, GitMerge, GitPullRequest, Lock, X } from "lucide-react";
 import { chain, explorerAddress } from "@/lib/chain";
 import { Avatar, Pill, cx } from "../ui";
+import { Stripes } from "./stripes";
 
 /* ------------------------------------------------------------ Checks: a PR merge box with scenarios */
 type State = "ok" | "fail" | "wait";
@@ -100,54 +101,100 @@ export function Checks() {
 }
 
 /* ------------------------------------------------------------ Proof: the public bounty page, in miniature */
+const EVENTS: { what: string; amount: string; tx: string; when: string }[] = [
+  { what: "Funded by @maya-maintainer", amount: "100.00", tx: "0xe172…d744", when: "Dec 3, 09:12" },
+  { what: "Review paid to @budi-review", amount: "20.00", tx: "0xd6f9…d818", when: "Dec 4, 15:40" },
+];
+
 function ShareRow({ login, role, amount, status }: { login: string; role: string; amount: string; status: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 border-t border-white/[0.06] px-5 py-4 first:border-t-0">
+    <div className="flex items-center gap-3 py-3">
       <Avatar login={login} size={28} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm text-text">@{login}</p>
         <p className="text-xs text-faint">{role}</p>
       </div>
       <span className="num text-sm text-text">{amount}</span>
-      {status}
+      <span className="flex w-[4.75rem] justify-end">{status}</span>
     </div>
   );
 }
 
 export function Proof() {
   return (
-    <section id="proof" className="mx-auto max-w-5xl scroll-mt-24 px-4 py-16 sm:px-6 lg:py-20">
-      <div className="text-center">
-        <h2 className="rc-section-title">Proof anyone can open</h2>
-        <p className="rc-section-sub">Every bounty has a public, read-only page. No wallet needed</p>
-      </div>
-      <div className="rc-bento mt-10 overflow-hidden">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/[0.07] px-5 py-4">
-          <span className="text-sm text-text">ledger-kit #42 · CSV export rounds JPY totals</span>
-          <Pill tone="blue" icon={<Lock size={12} aria-hidden />}>Funded</Pill>
-          <span className="ml-auto flex items-center gap-4 text-xs text-muted">
-            <span className="inline-flex items-center gap-1.5"><GitPullRequest size={13} aria-hidden /> PR #57</span>
-            <span className="num">100.00 tUSD8</span>
+    <section id="proof" className="mx-auto grid max-w-6xl scroll-mt-24 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16 lg:py-20">
+      <div className="card overflow-hidden">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-md bg-white/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
+            <Lock size={11} aria-hidden /> bountwin.app/app/bounties/bwypampbww
           </span>
+          <span className="text-xs text-faint">Read-only</span>
         </div>
-        <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-          <div className="border-b border-white/[0.07] lg:border-b-0 lg:border-r">
-            <ShareRow login="budi-review" role="Reviewer · Changes requested" amount="20.00" status={<Pill tone="mint" icon={<Check size={12} aria-hidden />}>Paid</Pill>} />
-            <ShareRow login="andi-dev" role="Developer · PR open" amount="80.00" status={<Pill tone="amber" icon={<Lock size={12} aria-hidden />}>Locked</Pill>} />
-            <p className="flex items-center gap-2 border-t border-dashed border-white/10 px-5 py-3.5 text-[0.8125rem] text-muted">
-              <MessageSquareWarning size={14} className="text-amber" aria-hidden /> Next: waiting for the developer to update the PR
-            </p>
+
+        <div className="px-5 pb-1 pt-5">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-faint">bountwin-labs/ledger-kit #42</p>
+              <p className="mt-0.5 truncate text-[0.9375rem] text-text">CSV export rounds JPY totals</p>
+            </div>
+            <Pill tone="blue" icon={<Lock size={12} aria-hidden />}>Funded</Pill>
           </div>
-          <dl className="grid content-start gap-3 p-5 text-[0.8125rem]">
-            {[["Funded", "100.00"], ["Paid", "20.00"], ["Locked", "80.00"], ["Refunded", "0.00"]].map(([k, v]) => (
-              <div key={k} className="flex justify-between">
-                <dt className="text-faint">{k}</dt>
-                <dd className="num text-text">{v}</dd>
-              </div>
-            ))}
-            <p className="mt-1 border-t border-dashed border-white/10 pt-3 font-mono text-[0.6875rem] leading-relaxed text-faint">read from the escrow, not the database</p>
-          </dl>
+
+          {/* the ledger: one bar, split the way the escrow split it */}
+          <div className="mt-6" role="img" aria-label="100.00 tUSD8 funded: 20.00 paid, 80.00 locked, 0.00 refunded">
+            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full">
+              <span className="w-[20%] bg-mint" />
+              <span className="flex-1 bg-[repeating-linear-gradient(135deg,rgb(243_245_247/0.18)_0_4px,rgb(243_245_247/0.07)_4px_8px)]" />
+            </div>
+            <dl className="mt-3 grid grid-cols-4 gap-2 text-xs">
+              {[
+                ["Funded", "100.00", "text-text"],
+                ["Paid", "20.00", "text-mint"],
+                ["Locked", "80.00", "text-text"],
+                ["Refunded", "0.00", "text-muted"],
+              ].map(([k, v, c]) => (
+                <div key={k}>
+                  <dt className="text-faint">{k}</dt>
+                  <dd className={cx("num mt-0.5 text-[0.9375rem]", c)}>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="mt-4 divide-y divide-line border-t border-line">
+            <ShareRow login="budi-review" role="Reviewer · Changes requested" amount="20.00" status={<Pill tone="mint" icon={<Check size={12} aria-hidden />}>Paid</Pill>} />
+            <ShareRow login="andi-dev" role="Developer · PR #57 open" amount="80.00" status={<Pill tone="neutral" icon={<Lock size={12} aria-hidden />}>Locked</Pill>} />
+          </div>
         </div>
+
+        <ol className="border-t border-line bg-white/[0.015] px-5 py-3">
+          {EVENTS.map((e) => (
+            <li key={e.tx} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-1.5 text-xs sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+              <span className="truncate text-muted">
+                {e.what} <span className="num text-text">{e.amount}</span>
+              </span>
+              <span className="font-mono text-faint">{e.tx}</span>
+              <span className="hidden text-faint sm:block">{e.when}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div>
+        <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Proof anyone can open</h2>
+        <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+          Every bounty has a public page. Share the link in the issue and anyone can see who was paid, what is still locked and the transaction behind each payout.
+        </p>
+        <ul className="mt-6 grid max-w-sm gap-2.5 text-[0.8125rem] text-muted">
+          {["No wallet or sign-in needed to read it", "Balances come from the escrow, not our database", "Every payout links to its transaction"].map((t) => (
+            <li key={t} className="flex gap-2.5">
+              <Check size={15} className="mt-px shrink-0 text-faint" aria-hidden /> {t}
+            </li>
+          ))}
+        </ul>
+        <Link href="/app" className="mt-8 inline-flex items-center gap-1 text-sm text-text transition-colors hover:text-mint">
+          Browse public bounties <ArrowRight size={14} aria-hidden />
+        </Link>
       </div>
     </section>
   );
@@ -280,23 +327,26 @@ export function Faq() {
   );
 }
 
-/* ------------------------------------------------------------ Closing CTA */
+/* ------------------------------------------------------------ Closing CTA: bookends the hero */
 export function ClosingCta() {
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-8 pt-8 sm:px-6">
-      <div className="flex flex-col gap-8 pt-16 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Fund the next issue</h2>
-          <p className="mt-2 text-[0.9375rem] text-muted">One issue, two payouts, on the QDay Aevum testnet</p>
-        </div>
-        <div className="flex items-center gap-5">
+    <section className="mx-auto max-w-6xl px-4 pb-4 pt-12 sm:px-6">
+      <div className="relative isolate overflow-hidden rounded-[20px] border border-white/[0.09] px-6 py-20 text-center shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] sm:py-28">
+        <Stripes className="-z-20" intensity={0.85} parallax={false} />
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_80%_at_50%_50%,rgb(7_8_10/0.72),rgb(7_8_10/0.25)_70%,transparent)]" />
+        <h2 className="text-[2.25rem] font-semibold leading-[1.1] tracking-[-0.02em] text-white sm:text-[3rem]">Fund the next issue</h2>
+        <p className="mx-auto mt-4 max-w-md text-[1.0625rem] leading-snug text-white/75">
+          Pay the review and the fix separately, from one escrow on the QDay Aevum testnet.
+        </p>
+        <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Link href="/app/bounties/new" className="btn btn-light h-10 px-4">
             Create a bounty <ArrowRight size={14} aria-hidden />
           </Link>
-          <Link href="/app" className="text-sm text-muted transition-colors hover:text-text">
+          <Link href="/app" className="btn h-10 bg-white/[0.08] px-4 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] backdrop-blur-md transition-colors hover:bg-white/[0.12]">
             Explore bounties
           </Link>
         </div>
+        <p className="mt-6 font-mono text-xs text-white/55">tUSD8 · Chain 44005 · no real funds</p>
       </div>
     </section>
   );
