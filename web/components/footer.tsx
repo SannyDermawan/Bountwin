@@ -3,7 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { chain, explorerAddress, shortHex } from "@/lib/chain";
 import { CopyButton, Github, Logo } from "./ui";
 
-/** Floating link to the source, bottom-left of the viewport. */
+/** Floating link to the source, bottom-right of the viewport. */
 export function GithubFab() {
   if (!repoUrl) return null;
   return (
@@ -13,7 +13,7 @@ export function GithubFab() {
       rel="noreferrer"
       aria-label="Bountwin source on GitHub"
       title="Source on GitHub"
-      className="fixed bottom-5 left-5 z-40 grid size-12 place-items-center rounded-full border border-white/[0.12] bg-[rgb(12_13_16/0.8)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_12px_30px_-10px_rgb(0_0_0/0.8)] backdrop-blur-md transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-white/25"
+      className="fixed bottom-5 right-5 z-40 grid size-12 place-items-center rounded-full border border-white/[0.12] bg-[rgb(12_13_16/0.8)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_12px_30px_-10px_rgb(0_0_0/0.8)] backdrop-blur-md transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-white/25"
     >
       <Github size={22} aria-hidden />
     </a>
