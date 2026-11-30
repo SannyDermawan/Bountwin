@@ -1,4 +1,4 @@
-import { Footer } from "@/components/footer";
+import { Footer, GithubFab } from "@/components/footer";
 import { Hero } from "@/components/landing/hero";
 import { SiteNav } from "@/components/landing/nav";
 import { Checks, ClosingCta, ContractSection, Faq, Proof } from "@/components/landing/sections";
@@ -18,6 +18,7 @@ export default function Landing() {
         <ClosingCta />
       </main>
       <Footer />
+      <GithubFab />
     </>
   );
 }

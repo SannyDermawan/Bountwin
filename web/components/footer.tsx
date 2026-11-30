@@ -3,6 +3,23 @@ import { ArrowUpRight } from "lucide-react";
 import { chain, explorerAddress, shortHex } from "@/lib/chain";
 import { CopyButton, Github, Logo } from "./ui";
 
+/** Floating link to the source, bottom-left of the viewport. */
+export function GithubFab() {
+  if (!repoUrl) return null;
+  return (
+    <a
+      href={repoUrl}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Bountwin source on GitHub"
+      title="Source on GitHub"
+      className="fixed bottom-5 left-5 z-40 grid size-12 place-items-center rounded-full border border-white/[0.12] bg-[rgb(12_13_16/0.8)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_12px_30px_-10px_rgb(0_0_0/0.8)] backdrop-blur-md transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-white/25"
+    >
+      <Github size={22} aria-hidden />
+    </a>
+  );
+}
+
 const repoUrl = process.env.NEXT_PUBLIC_REPO_URL;
 type L = { label: string; href: string | null; ext?: boolean };
 
@@ -72,41 +89,39 @@ export function Footer() {
               <Logo className="text-lg" />
               <p className="mt-3 text-[0.8125rem] text-white/50">© 2026 Bountwin · MIT licensed</p>
             </div>
-            <div className="receipt grid gap-2 px-4 py-6 text-[0.78rem]">
-              <p className="text-white/85">
-                {chain.key === "aevum" ? (
-                  <>
-                    Built on{" "}
-                    <a href="https://qday.io/" target="_blank" rel="noreferrer" className="underline decoration-white/25 underline-offset-2 hover:text-mint">
-                      QDay
-                    </a>{" "}
-                    Aevum Testnet · Chain {chain.id}
-                  </>
-                ) : (
-                  <>Local demo chain · Chain {chain.id} · deploys to QDay Aevum (44005)</>
-                )}
+            {/* network: QDay mark, then the escrow facts as a quiet definition list */}
+            <div>
+              <a href="https://qday.io/" target="_blank" rel="noreferrer" aria-label="Built on QDay" className="group inline-flex items-center gap-3">
+                <span className="text-xs text-white/45">Built on</span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG */}
+                <img src="/brand/qday.svg" alt="QDay" width={82} height={24} className="h-6 w-auto opacity-85 transition-opacity group-hover:opacity-100" />
+              </a>
+              <p className="mt-2 font-mono text-xs text-white/45">
+                {chain.key === "aevum" ? `Aevum Testnet · Chain ${chain.id}` : `Local chain ${chain.id} · deploys to Aevum 44005`}
               </p>
-              <div className="my-1 border-t border-dashed border-white/15" />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-white/45">Escrow</span>
-                {chain.escrow ? (
-                  <span className="flex items-center gap-1">
-                    <span className="font-mono text-white/85">{shortHex(chain.escrow)}</span>
-                    <CopyButton value={chain.escrow} />
-                  </span>
-                ) : (
-                  <span className="text-amber">Deployment pending</span>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-white/45">Payout token</span>
-                <span className="font-mono text-white/85">tUSD8 · {shortHex(chain.token.address)}</span>
-              </div>
-              {contract && (
-                <a href={contract} target="_blank" rel="noreferrer" className="mt-1 inline-flex w-fit items-center gap-1 text-white/70 hover:text-mint">
-                  View contract <ArrowUpRight size={12} aria-hidden />
-                </a>
-              )}
+              <dl className="mt-5 divide-y divide-white/[0.06] border-y border-white/[0.06] text-[0.8125rem]">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-white/45">Escrow</dt>
+                  <dd className="flex items-center gap-1">
+                    {chain.escrow ? (
+                      contract ? (
+                        <a href={contract} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-white/85 transition-colors hover:text-mint">
+                          {shortHex(chain.escrow)} <ArrowUpRight size={12} aria-hidden className="text-white/35" />
+                        </a>
+                      ) : (
+                        <span className="font-mono text-white/85">{shortHex(chain.escrow)}</span>
+                      )
+                    ) : (
+                      <span className="text-amber">Deployment pending</span>
+                    )}
+                    {chain.escrow && <CopyButton value={chain.escrow} />}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-white/45">Payout token</dt>
+                  <dd className="font-mono text-white/85">tUSD8 · {shortHex(chain.token.address)}</dd>
+                </div>
+              </dl>
             </div>
             <p className="mt-auto inline-flex w-fit items-center gap-2 rounded-full border border-white/[0.08] px-3 py-1.5 text-xs text-white/45">
               <span className="relative inline-flex size-1.5 rounded-full bg-mint">
@@ -133,30 +148,6 @@ export function Footer() {
           </nav>
         </div>
 
-        {/* bottom bar: source on the left, network on the right */}
-        <div className="mt-14 flex flex-wrap items-center justify-between gap-6 border-t border-white/[0.08] pt-6">
-          {repoUrl ? (
-            <a
-              href={repoUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Bountwin on GitHub"
-              className="group inline-flex items-center gap-2.5 rounded-full border border-white/[0.1] py-1.5 pl-1.5 pr-3.5 text-[0.8125rem] text-white/70 transition-colors duration-200 hover:border-white/20 hover:text-white"
-            >
-              <span className="grid size-7 place-items-center rounded-full bg-white text-[#0b0c0e]">
-                <Github size={15} aria-hidden />
-              </span>
-              SannyDermawan/Bountwin
-            </a>
-          ) : (
-            <span />
-          )}
-          <a href="https://qday.io/" target="_blank" rel="noreferrer" aria-label="Built on QDay" className="group inline-flex items-center gap-3 text-xs text-white/45 transition-colors hover:text-white/70">
-            Built on
-            {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG */}
-            <img src="/brand/qday.svg" alt="QDay" width={78} height={23} className="h-[22px] w-auto opacity-80 transition-opacity group-hover:opacity-100" />
-          </a>
-        </div>
       </div>
     </footer>
   );
