@@ -4,7 +4,7 @@
   <p><strong>One GitHub issue. Two payouts.</strong></p>
   <p>Fund an issue once in a tUSD8 escrow on QDay Aevum. An accepted review pays the reviewer, a merged fix pays the developer, and each share unlocks on its own.</p>
   <p>
-    <a href="https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414"><strong>Escrow on Aevum</strong></a>
+    <a href="https://explorer-test.qday.info/address/0x204bA513734f9090d5CC5226971e18B585ed1e91"><strong>Escrow on Aevum</strong></a>
     &nbsp;|&nbsp;
     <a href="#on-chain-proof"><strong>On-chain proof</strong></a>
     &nbsp;|&nbsp;
@@ -32,19 +32,20 @@
 
 | Live on QDay Aevum | Tested | Pays the review, not only the fix |
 |---|---|---|
-| [`BountwinEscrow`](https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414?tab=contract), source verified on the explorer, holds the official tUSD8; one bounty was settled end to end on chain ([proof](#on-chain-proof)) | 17 Foundry tests including a fuzzed invariant, unit tests for money and terms hashing, and Playwright E2E for the full three-role flow | A careful review that asks for changes is paid while the developer's share stays locked until the PR merges |
+| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x204bA513734f9090d5CC5226971e18B585ed1e91?tab=contract), source verified on the explorer, holds the official tUSD8; one bounty was settled end to end on chain ([proof](#on-chain-proof)) | 17 Foundry tests including a fuzzed invariant, unit tests for money and terms hashing, and Playwright E2E for the full three-role flow | A careful review that asks for changes is paid while the developer's share stays locked until the PR merges |
 
 Open-source bounties pay one person for "the fix". The review that found the bug, or proved the fix works, is unpaid, so reviewers stop showing up. Bountwin splits one bounty into two shares held by a single escrow contract. The maintainer funds it once, GitHub supplies the evidence, and the maintainer signs each payout from their own wallet. Every bounty gets a public page anyone can open.
 
 | Deployment | |
 |---|---|
 | Network | QDay Aevum Testnet · chain `44005` · gas `tQDAY` |
-| Escrow | [`0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414`](https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414?tab=contract) · source verified |
-| Deploy transaction | [`0xe34f7890…29287181`](https://explorer-test.qday.info/tx/0xe34f78904dbb4756d3b68a54b1a51d66f20a082b5e3e287fcafdf44f29287181) · block `4547770` |
+| Escrow | [`0x204bA513734f9090d5CC5226971e18B585ed1e91`](https://explorer-test.qday.info/address/0x204bA513734f9090d5CC5226971e18B585ed1e91?tab=contract) · source verified |
+| Deploy transaction | [`0xa658ad7c…f34891527`](https://explorer-test.qday.info/tx/0xa658ad7c35ce52d2b54181a87630021ea3ea85a4b4709c174054871f34891527) · block `4550229` |
 | Payout token | tUSD8, 6 decimals, [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
-| Compiler | Solidity `0.8.28`, EVM `cancun`, optimizer 200 runs, OpenZeppelin 5.1 |
+| Compiler | Solidity `0.8.28`, EVM `shanghai` (Aevum), optimizer 200 runs, OpenZeppelin 5.1. [`scripts/check-shanghai.sh`](scripts/check-shanghai.sh) rejects Cancun-only opcodes before every deploy |
 | Deployed by | [`0x04B6…f476`](https://explorer-test.qday.info/address/0x04B6283d4f4c626a65C1507feeBCED4af8c5f476) |
 | RPC · explorer | `https://rpc-test.qday.info` · https://explorer-test.qday.info |
+| Source at deploy | [`2a94c89`](https://github.com/SannyDermawan/Bountwin/tree/2a94c89cad02936cbf7753b11c6a843fe68b9d32/contracts/src/BountwinEscrow.sol), the exact commit that was deployed and verified |
 | Record | [`deployments/aevum.json`](deployments/aevum.json) |
 
 ---
@@ -115,6 +116,10 @@ flowchart LR
 | tUSD8 (6 decimals) | The escrow's immutable payout token. Amounts are integers end to end (`bigint`), and the deploy script checks the token's bytecode and `decimals() == 6` before deploying |
 | Explorer | Contract source verified; every transaction and address in the app links to it |
 | Faucet | Linked from the wallet menu when gas or tUSD8 runs low |
+| Shanghai EVM | Contracts compile with `evm_version = "shanghai"`; a bytecode check blocks Cancun-only opcodes (`MCOPY`, `TSTORE`, `TLOAD`) |
+| 1,000-block log limit | The indexer reads escrow events in 1,000-block chunks from the deploy block, so it keeps working however far behind it starts |
+| HTTPS only | No WebSocket subscriptions; the app polls over HTTPS and reconciles receipts |
+| Legacy transactions | Deploys use `--legacy`, matching QDay's own faucet and tooling |
 
 ## Contract interface
 
@@ -133,11 +138,11 @@ One bounty of **1.00 tUSD8** run through the app on Aevum with three separate wa
 
 | Step | Transaction | Block |
 |---|---|---|
-| `fund` 1.00 tUSD8 | [`0x7596c5c8…4c069708`](https://explorer-test.qday.info/tx/0x7596c5c8d20414673417780c8b666a2c81f6fe1fc11f9ba622c677214c069708) | 4548002 |
-| `releaseReview` 0.20 to the reviewer | [`0x7ca17c6b…3712c93d`](https://explorer-test.qday.info/tx/0x7ca17c6bdba19b06da547becc20f5d9d7060d128cc4fc0c1b24694c93712c93d) | 4548009 |
-| `releaseDeveloper` 0.80 to the developer | [`0xa4c0c2d3…5e01ffdd`](https://explorer-test.qday.info/tx/0xa4c0c2d3e8bbf65b4ee341ceb8a4528c650df9fb31eab1209837b6375e01ffdd) | 4548016 |
+| `fund` 1.00 tUSD8 | [`0xbecdb029…72801387`](https://explorer-test.qday.info/tx/0xbecdb02944dc6e5c724e6bc89867f83021a6cb3a13a96edf81b9963a72801387) | 4550442 |
+| `releaseReview` 0.20 to the reviewer | [`0xd9e241d6…ee4451a4`](https://explorer-test.qday.info/tx/0xd9e241d61bb287aa1500d65633977e172c1ddca7f54a2b5967f8b8daee4451a4) | 4550451 |
+| `releaseDeveloper` 0.80 to the developer | [`0xfe77345c…ad668904`](https://explorer-test.qday.info/tx/0xfe77345ca500238220f8fa5abe50f0145b52b7a6a2f54a9078a69ae9ad668904) | 4550458 |
 
-Balances afterwards, read from tUSD8: reviewer 0.20, developer 0.80, escrow 0.00. Funded 1.00 = paid 1.00 + locked 0 + refunded 0.
+The Transfer events in those transactions move 0.20 tUSD8 to the reviewer and 0.80 to the developer, and the escrow holds 0.00 afterwards. Funded 1.00 = paid 1.00 + locked 0 + refunded 0. An earlier deployment of the same contract (compiled for Cancun, kept in [`deployments/aevum-v1-cancun.json`](deployments/aevum-v1-cancun.json)) ran the same flow; the current one is compiled for Aevum's Shanghai EVM.
 
 | The settled bounty on Aevum | Explore |
 |---|---|
@@ -183,7 +188,7 @@ Copy [`web/.env.example`](web/.env.example). Variables starting with `NEXT_PUBLI
 | Variable | Purpose |
 |---|---|
 | `NEXT_PUBLIC_CHAIN` | `aevum` (default) or `local` for the Anvil demo |
-| `NEXT_PUBLIC_ESCROW_ADDRESS` · `NEXT_PUBLIC_ESCROW_START_BLOCK` | Deployed escrow and the block the indexer starts from (`0xB4D2…5414`, `4547770` on Aevum) |
+| `NEXT_PUBLIC_ESCROW_ADDRESS` · `NEXT_PUBLIC_ESCROW_START_BLOCK` | Deployed escrow and the block the indexer starts from (`0x204b…1e91`, `4550229` on Aevum) |
 | `NEXT_PUBLIC_RPC_URL` | Optional RPC override, defaults to `https://rpc-test.qday.info` |
 | `NEXT_PUBLIC_REPO_URL` | Source link in the footer |
 | `GITHUB_MODE` | `live` (OAuth App) or `fixture` (built-in GitHub with demo personas) |
@@ -210,7 +215,7 @@ POST   /api/bounties/:id/tx                { kind, hash }   recorded as Pending 
 ```
 
 ```bash
-curl -s https://<host>/api/bounties/bwayjuvcrr | jq '.totals'
+curl -s https://<host>/api/bounties/bwmzdk0da8 | jq '.totals'
 # { "funded": "1000000", "paid": "1000000", "locked": "0", "refunded": "0" }   (6 decimals: 1.00 tUSD8)
 ```
 
@@ -243,4 +248,4 @@ Data model, money rules and the full setup notes are in [docs/TECHNICAL.md](docs
 
 ## License
 
-MIT. Built for the [Aevum Builder Challenge #1](https://dorahacks.io/hackathon/qday/detail) on QDay.
+MIT. Third-party licenses are listed in [NOTICE.md](NOTICE.md). Built for the [Aevum Builder Challenge #1](https://dorahacks.io/hackathon/qday/detail) on QDay.
