@@ -142,8 +142,19 @@ export async function submitRepro(u: SessionUser, id: string, number: number) {
 }
 
 /** Developer share: check the merged fix against the same test. Runs on every sync; idempotent. */
+const checking = new Set<string>();
+
 export async function checkFix(b: BountyRow, token?: string | null) {
-  if (b.payout_mode !== "proof" || b.status !== "funded") return;
+  if (b.payout_mode !== "proof" || b.status !== "funded" || checking.has(b.id)) return;
+  checking.add(b.id);
+  try {
+    await checkFixOnce(b, token);
+  } finally {
+    checking.delete(b.id);
+  }
+}
+
+async function checkFixOnce(b: BountyRow, token?: string | null) {
   const repro = proofOf(b.id, "repro");
   const fix = proofOf(b.id, "fix");
   if (fix?.status === "verified") return settle(b, "fix");

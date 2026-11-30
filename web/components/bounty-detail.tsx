@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  ArrowUpRight, Check, CircleAlert, Clock3, ExternalLink, FlaskConical, GitMerge, GitPullRequest, Hash as HashIcon, Hourglass,
+  ArrowUpRight, Bot, Check, CircleAlert, Clock3, ExternalLink, FileCheck2, FlaskConical, GitMerge, GitPullRequest, Hash as HashIcon, Hourglass,
   Lock, MessageSquareCheck, Pencil, RefreshCw, ShieldAlert, Undo2, X,
 } from "lucide-react";
 import type { Hash } from "viem";
@@ -127,6 +127,15 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           <Term k="Base branch"><span className="font-mono">{v.baseBranch}</span></Term>
           <Term k="Split">{(10000 - v.reviewerBps) / 100}% developer · {v.reviewerBps / 100}% reviewer</Term>
           <Term k="Expires">{utc(v.expiresAt)}</Term>
+          <Term k="Payouts">{v.payoutMode === "proof" ? "On CI proof, signed by the attestor" : "Approved by the maintainer"}</Term>
+          {v.proofSpec && (
+            <>
+              <Term k="Test"><span className="font-mono text-xs">{v.proofSpec.testPath}</span></Term>
+              <Term k="Test name">{v.proofSpec.testName}</Term>
+              <Term k="Proves the bug"><span className="font-mono text-xs">{v.proofSpec.expectedFailure}</span></Term>
+              <Term k="Attestor"><HashText value={v.proofSpec.attestor} kind="address" />{v.attestor.isBountwin && <span className="text-xs text-faint">this server</span>}</Term>
+            </>
+          )}
           <Term k="Terms">v{v.version} · <HashText value={v.termsHash} kind="raw" /></Term>
           {v.onchainTermsHash && (
             <Term k="On-chain hash">
@@ -144,7 +153,10 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
       <div className="flex gap-3 rounded-xl bg-white/[0.025] p-4 text-[0.8125rem] text-muted ring-1 ring-inset ring-line">
         <ShieldAlert size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
         <p>
-          <span className="text-text">Trust boundary.</span> The escrow cannot read GitHub. Bountwin verifies the PR and review server-side, and the maintainer signs each payout. The contract enforces recipients, amounts, one payment per share, and refunds to the funder after expiry. It stores only a hash of the approved evidence.
+          <span className="text-text">Trust boundary.</span>{" "}
+          {v.payoutMode === "proof"
+            ? "The escrow cannot read GitHub. CI shows the result, the attestor fixed at funding signs it, and anyone can submit the signature. The contract only pays the stored recipient, once per share, before expiry, and checks the signature against that attestor, which can never be a recipient. It stores the hash of the evidence."
+            : "The escrow cannot read GitHub. Bountwin verifies the PR and review server-side, and the maintainer signs each payout. The contract enforces recipients, amounts, one payment per share, and refunds to the funder after expiry. It stores only a hash of the approved evidence."}
         </p>
       </div>
 
@@ -168,6 +180,9 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           )}
         </Panel>
 
+        {v.payoutMode === "proof" ? (
+          <ProofPanel v={v} tx={tx} />
+        ) : (
         <Panel title="Review evidence" icon={<MessageSquareCheck size={14} />}>
           {v.reviews.length ? (
             <ul className="grid gap-4">
@@ -198,6 +213,7 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
             <p className="text-[0.8125rem] text-faint">No review attached yet. The reviewer submits a GitHub review (Approve or Request changes) and records the test steps, actual and expected result.</p>
           )}
         </Panel>
+        )}
 
         <Panel title="Transactions" icon={<Clock3 size={14} />}>
           {v.txs.length || v.fundingTx ? (
@@ -296,7 +312,10 @@ function ShareCard({ v, s }: { v: BountyView; s: ShareView }) {
         <Avatar login={s.login} size={36} />
         <div className="min-w-0 flex-1">
           <p className="text-xs capitalize text-faint">{s.role}</p>
-          <p className="truncate text-[0.9375rem] font-medium text-text">@{s.login}</p>
+          <p className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-text">
+            <span className="truncate">@{s.login}</span>
+            {s.isAgent && <Pill tone="blue" icon={<Bot size={12} aria-hidden />}>AI agent</Pill>}
+          </p>
           <HashText value={s.address} kind="address" className="mt-0.5" />
         </div>
         <div className="text-right">
@@ -479,7 +498,15 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
       boxes.push(
         <ActionBox key={`accept-${role}`} title={`Accept terms v${v.version} as ${role}`} tone="mint">
           <p className="text-[0.8125rem] text-muted">
-            You will be paid <Amount units={s.amount} /> to <span className="font-mono text-text">{shortHex(s.address)}</span> when {role === "reviewer" ? "the maintainer accepts your review" : "your PR is merged and the maintainer releases it"}, before {utc(v.expiresAt)}. If the terms change you will be asked again.
+            You will be paid <Amount units={s.amount} /> to <span className="font-mono text-text">{shortHex(s.address)}</span> when{" "}
+            {v.proofSpec
+              ? role === "reviewer"
+                ? `CI shows "${v.proofSpec.testName}" failing with ${v.proofSpec.expectedFailure} in your reproduction PR`
+                : `your PR is merged and CI shows the same test passing on the merge commit`
+              : role === "reviewer"
+                ? "the maintainer accepts your review"
+                : "your PR is merged and the maintainer releases it"}
+            , before {utc(v.expiresAt)}. If the terms change you will be asked again.
           </p>
           <WalletGate issue={issueFor(s.address)}>
             <button className="btn btn-primary w-fit" disabled={busy} onClick={() => call(() => api(`/api/bounties/${v.id}/accept`, { body: { version: v.version } }))}>
@@ -492,9 +519,11 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
   }
 
   if (isD && v.phase === "active" && v.developer.share === "locked") boxes.push(<LinkPr key="pr" v={v} call={call} busy={busy} />);
-  if (isR && v.phase === "active" && v.reviewer.share === "locked" && v.pr) boxes.push(<AttachReview key="review" v={v} call={call} busy={busy} />);
+  if (isR && v.phase === "active" && v.reviewer.share === "locked" && v.pr && v.payoutMode !== "proof") boxes.push(<AttachReview key="review" v={v} call={call} busy={busy} />);
+  if (isR && v.phase === "active" && v.reviewer.share === "locked" && v.payoutMode === "proof" && v.proofs.find((p) => p.kind === "repro")?.status !== "verified")
+    boxes.push(<SubmitRepro key="repro" v={v} call={call} busy={busy} />);
 
-  if (isM && v.phase === "active") {
+  if (isM && v.phase === "active" && v.payoutMode !== "proof") {
     const latest = v.reviews[0];
     const release = (kind: "review" | "developer") =>
       call(async () => {
@@ -563,6 +592,31 @@ function LinkPr({ v, call, busy }: { v: BountyView; call: (fn: () => Promise<unk
   );
 }
 
+function SubmitRepro({ v, call, busy }: { v: BountyView; call: (fn: () => Promise<unknown>) => Promise<void>; busy: boolean }) {
+  const [n, setN] = useState("");
+  const spec = v.proofSpec!;
+  return (
+    <ActionBox title="Reproduce the bug" tone="mint">
+      <p className="text-[0.8125rem] text-muted">
+        Open a PR against <span className="font-mono text-text">{v.baseBranch}</span> that only adds <span className="font-mono text-text">{spec.testPath}</span> with a test named &ldquo;{spec.testName}&rdquo;. When CI shows it failing with{" "}
+        <span className="font-mono text-text">{spec.expectedFailure}</span>, the attestor signs and your share is paid. The fix is not needed for that.
+      </p>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          call(() => api(`/api/bounties/${v.id}/repro`, { body: { number: Number(n) } }));
+        }}
+      >
+        <Field id="repro-pr" label="Reproduction PR number">
+          <input id="repro-pr" className="field num w-32" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ""))} />
+        </Field>
+        <button className="btn btn-primary" disabled={busy || !n}>Submit reproduction</button>
+      </form>
+    </ActionBox>
+  );
+}
+
 function AttachReview({ v, call, busy }: { v: BountyView; call: (fn: () => Promise<unknown>) => Promise<void>; busy: boolean }) {
   const [f, setF] = useState({ reviewId: "", testSteps: "", actualResult: "", expectedResult: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -602,6 +656,91 @@ function AttachReview({ v, call, busy }: { v: BountyView; call: (fn: () => Promi
   );
 }
 
+/* ---------------------------------------------------------------------- CI proof */
+function ProofPanel({ v, tx }: { v: BountyView; tx: ReturnType<typeof useTx> }) {
+  const { wallet } = useApp();
+  const spec = v.proofSpec!;
+  const rows = [
+    { kind: "repro" as const, title: "Bug reproduced", who: v.reviewer, share: "releaseReview" as const, wait: `@${v.reviewer.login} opens a PR that only adds ${spec.testPath}; CI must show "${spec.testName}" failing with ${spec.expectedFailure}.` },
+    { kind: "fix" as const, title: "Fix verified", who: v.developer, share: "releaseDeveloper" as const, wait: `After @${v.developer.login}'s PR merges, CI runs the same test file on the merge commit and it must pass.` },
+  ];
+  return (
+    <section className="card p-5 lg:row-span-2" aria-label="CI proof">
+      <h2 className="mb-4 flex items-center gap-2 text-sm font-medium text-text">
+        <span className="text-faint" aria-hidden><FileCheck2 size={14} /></span>
+        CI proof
+      </h2>
+      <ol className="grid gap-5">
+        {rows.map((r, i) => {
+          const p = v.proofs.find((x) => x.kind === r.kind);
+          const paid = r.who.share === "paid";
+          return (
+            <li key={r.kind} className={cx("grid gap-2 text-[0.8125rem]", i > 0 && "border-t border-line pt-5")}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-text">{i + 1}. {r.title}</span>
+                {p ? (
+                  <Pill tone={p.status === "verified" ? (paid ? "mint" : "blue") : "red"}>{p.status === "verified" ? (paid ? "Paid" : "Verified") : "Rejected"}</Pill>
+                ) : (
+                  <Pill icon={<Clock3 size={12} aria-hidden />}>Waiting</Pill>
+                )}
+                {r.who.isAgent && <span className="inline-flex items-center gap-1 text-xs text-faint"><Bot size={12} aria-hidden /> by an AI agent</span>}
+              </div>
+              {!p ? (
+                <p className="text-faint">{r.wait}</p>
+              ) : (
+                <dl className="grid gap-1.5">
+                  <Term k="PR">
+                    <a href={p.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-mint">#{p.prNumber} <ExternalLink size={12} aria-hidden /></a>
+                  </Term>
+                  <Term k="Commit"><span className="font-mono">{p.commitSha.slice(0, 7)}</span></Term>
+                  <Term k="CI">
+                    {p.runUrl ? (
+                      <a href={p.runUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-mint">GitHub Actions <ExternalLink size={12} aria-hidden /></a>
+                    ) : (
+                      <span className="text-muted">{p.runner === "local-sandbox" ? "Local sandbox run" : p.runner}</span>
+                    )}
+                  </Term>
+                  <Term k={r.kind === "repro" ? "Failure" : "Result"}>
+                    <span className={cx("max-w-[18rem] whitespace-pre-wrap break-words text-left font-mono text-xs", p.status === "rejected" && "text-red")}>{(p.message ?? "").replace(/\s+/g, " ").trim()}</span>
+                  </Term>
+                  {p.testFileHash && <Term k="Test file hash"><HashText value={p.testFileHash} kind="raw" /></Term>}
+                  {p.status === "verified" && <Term k="Evidence hash"><HashText value={p.evidenceHash} kind="raw" /></Term>}
+                  {p.relayTx && <Term k="Relayed tx"><HashText value={p.relayTx} /></Term>}
+                </dl>
+              )}
+              {p?.status === "verified" && p.signature && p.deadline && r.who.share === "locked" && !r.who.pendingTx && (!p.relayTx || p.relayError) && (
+                <div className="mt-1 grid gap-2 rounded-lg bg-white/[0.03] p-3 ring-1 ring-inset ring-line">
+                  <p className="text-muted">The attestor signed this proof. Anyone can submit it; the escrow still pays only @{r.who.login}.</p>
+                  {p.relayError && <p className="text-xs text-amber">Automatic relay failed: {p.relayError}</p>}
+                  {wallet ? (
+                    <button
+                      className="btn btn-secondary btn-sm w-fit"
+                      disabled={tx.state.phase === "wallet" || tx.state.phase === "pending"}
+                      onClick={() =>
+                        tx.run(r.kind === "repro" ? "Review payout" : "Developer payout", r.share, () =>
+                          wallet.client.writeContract({
+                            address: chain.escrow!, abi: escrowAbi, functionName: "releaseWithAttestation",
+                            args: [v.fundingId as Hash, r.kind === "repro" ? 0 : 1, p.evidenceHash as Hash, BigInt(p.deadline!), p.signature as Hash],
+                            account: wallet.client.account ?? wallet.address, chain: wallet.client.chain,
+                          }),
+                        )
+                      }
+                    >
+                      Submit signed proof
+                    </button>
+                  ) : (
+                    <p className="text-xs text-faint">Connect any wallet to submit it.</p>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------------- local fixture GitHub */
 function FxBtn({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return <button className="btn btn-secondary btn-sm" onClick={onClick}>{children}</button>;
@@ -609,6 +748,17 @@ function FxBtn({ children, onClick }: { children: ReactNode; onClick: () => void
 
 function FixturePanel({ v, refresh }: { v: BountyView; refresh: () => Promise<void> }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const [agentLog, setAgentLog] = useState<string[] | null>(null);
+  const runAgent = async () => {
+    setAgentLog(["starting repro-agent…"]);
+    try {
+      const r = await api<{ log: string[]; code: number }>("/api/dev/agent", { body: { bountyId: v.id } });
+      setAgentLog(r.log.length ? r.log : [`agent exited with ${r.code}`]);
+    } catch (e) {
+      setAgentLog([(e as Error).message]);
+    }
+    await refresh();
+  };
   const act = async (body: Record<string, unknown>, label: string) => {
     try {
       const r = await api<{ number?: number; reviewId?: number }>("/api/dev/fixture", { body: { bountyId: v.id, ...body } });
@@ -624,6 +774,25 @@ function FixturePanel({ v, refresh }: { v: BountyView; refresh: () => Promise<vo
         <FlaskConical size={14} aria-hidden /> Simulated GitHub (local demo only)
       </h2>
       <p className="mt-1 text-[0.8125rem] text-muted">These buttons stand in for what people do on github.com. Bountwin still verifies everything through its normal sync.</p>
+      {v.payoutMode === "proof" ? (
+        <div className="mt-4 grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            {v.reviewer.isAgent && v.reviewer.share === "locked" && (
+              <button className="btn btn-primary btn-sm" onClick={runAgent} disabled={agentLog?.[0] === "starting repro-agent…"}>
+                <Bot size={14} aria-hidden /> Run @{v.reviewer.login} (AI agent)
+              </button>
+            )}
+            <FxBtn onClick={() => act({ action: "openPull" }, "Opened")}>Open fix PR as @{v.developer.login}</FxBtn>
+            <FxBtn onClick={() => act({ action: "pushCommit" }, "New commit pushed")}>Push a commit</FxBtn>
+            <FxBtn onClick={() => act({ action: "merge" }, "Merged")}>Merge fix PR</FxBtn>
+          </div>
+          {agentLog && (
+            <pre className="max-h-72 overflow-auto rounded-lg bg-black/40 p-3 font-mono text-[0.72rem] leading-relaxed text-muted ring-1 ring-inset ring-line" aria-live="polite">
+              {agentLog.join("\n")}
+            </pre>
+          )}
+        </div>
+      ) : (
       <div className="mt-4 flex flex-wrap gap-2">
         <FxBtn onClick={() => act({ action: "openPull" }, "Opened")}>Open PR as @{v.developer.login}</FxBtn>
         <FxBtn onClick={() => act({ action: "openPull", wrongBranch: true }, "Opened (wrong branch)")}>Open PR to wrong branch</FxBtn>
@@ -633,6 +802,7 @@ function FixturePanel({ v, refresh }: { v: BountyView; refresh: () => Promise<vo
         <FxBtn onClick={() => act({ action: "dismissReview" }, "Review dismissed")}>Dismiss review</FxBtn>
         <FxBtn onClick={() => act({ action: "merge" }, "Merged")}>Merge PR</FxBtn>
       </div>
+      )}
       {msg && <p className="animate-slide-up-fade mt-3 font-mono text-xs text-text" role="status">{msg}</p>}
     </section>
   );

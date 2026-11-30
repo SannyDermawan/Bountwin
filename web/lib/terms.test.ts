@@ -33,4 +33,12 @@ describe("terms hash", () => {
     expect(termsHash({ ...base, version: 2 })).not.toBe(h);
     expect(termsHash({ ...base, expiresAt: base.expiresAt + 1 })).not.toBe(h);
   });
+  it("binds the CI proof spec and attestor when paying on proof, and keeps manual hashes unchanged", () => {
+    const proof = { testPath: "tests/invoice-jpy.test.js", testName: "JPY total rounds once", expectedFailure: "999 !== 1000", attestor: "0x00000000000000000000000000000000000000Aa" };
+    expect(termsHash({ ...base, proof: null })).toBe(termsHash(base));
+    const h = termsHash({ ...base, proof });
+    expect(h).not.toBe(termsHash(base));
+    expect(termsHash({ ...base, proof: { ...proof, attestor: proof.attestor.toLowerCase() } })).toBe(h);
+    for (const k of ["testPath", "testName", "expectedFailure"] as const) expect(termsHash({ ...base, proof: { ...proof, [k]: "x" } })).not.toBe(h);
+  });
 });

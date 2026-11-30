@@ -2,7 +2,7 @@ import { body, handle } from "@/lib/server/api";
 import { getRow } from "@/lib/server/bounties";
 import { fakeSha, fixture, FIXTURE_USERS, githubMode, saveFixture } from "@/lib/server/github";
 import { assertSameOrigin, HttpError, requireUser } from "@/lib/server/session";
-import { commit, filesAt, INVOICE_FIXED, mainSha, mergeInto } from "@/lib/server/fixture-repo";
+import { commit, filesAt, INVOICE_FIXED, mainSha, mergeInto, regressMain } from "@/lib/server/fixture-repo";
 
 // Simulates what happens on GitHub (outside Bountwin) for the localhost demo.
 // Only exists in fixture mode; with a real OAuth app these events come from github.com.
@@ -28,6 +28,8 @@ export const POST = handle(async (req: Request) => {
     // Fresh open issue on ledger-kit so demos and E2E runs never collide with an existing bounty.
     const number = 100 + ++s.seq;
     s.issues.push({ repo_id: 7001, number, title: a.title ?? `Demo issue ${number}`, state: "open", html_url: `https://github.com/bountwin-labs/ledger-kit/issues/${number}` });
+    // Each demo issue starts from buggy code, even if an earlier demo merged the fix.
+    regressMain();
     saveFixture(s);
     return { number };
   }

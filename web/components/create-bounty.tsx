@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Check, FlaskConical, Info, UserCheck } from "lucide-react";
 import { ApiError, api } from "@/lib/client/api";
 import { AmountError, formatAmount, parseAmount, parsePercent, splitAmount } from "@/lib/money";
 import type { BountyView } from "@/lib/types";
@@ -22,12 +22,18 @@ type Form = {
   total: string;
   reviewerPercent: string;
   expiresAt: string; // "YYYY-MM-DDTHH:mm" in UTC
+  payoutMode: "proof" | "manual";
+  testPath: string;
+  testName: string;
+  expectedFailure: string;
+  attestor: string;
 };
 
 const STEPS = ["Issue", "Roles & terms", "Preview"] as const;
 const FIELD_STEP: Record<string, number> = {
   repo: 0, issueNo: 0, title: 0, acceptanceCriteria: 0, baseBranch: 0,
   developerLogin: 1, developerAddress: 1, reviewerLogin: 1, reviewerAddress: 1, total: 1, reviewerPercent: 1, expiresAt: 1, amount: 1,
+  testPath: 1, testName: 1, expectedFailure: 1, attestor: 1,
 };
 
 const toUtcInput = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 16);
@@ -49,10 +55,13 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
           baseBranch: edit.baseBranch, developerLogin: edit.developer.login, developerAddress: edit.developer.address,
           reviewerLogin: edit.reviewer.login, reviewerAddress: edit.reviewer.address, total: formatAmount(BigInt(edit.totalUnits), { grouping: false }),
           reviewerPercent: String(edit.reviewerBps / 100), expiresAt: toUtcInput(edit.expiresAt),
+          payoutMode: edit.payoutMode, testPath: edit.proofSpec?.testPath ?? "", testName: edit.proofSpec?.testName ?? "",
+          expectedFailure: edit.proofSpec?.expectedFailure ?? "", attestor: edit.proofSpec?.attestor ?? "",
         }
       : {
           repo: "", issueNo: "", title: "", acceptanceCriteria: "", baseBranch: "main", developerLogin: "", developerAddress: "",
           reviewerLogin: "", reviewerAddress: "", total: "100", reviewerPercent: "20", expiresAt: toUtcInput(Math.floor(Date.now() / 1000) + 14 * 86400),
+          payoutMode: "proof", testPath: "", testName: "", expectedFailure: "", attestor: "",
         },
   );
   const set = (k: keyof Form) => (e: { target: { value: string } }) => {
@@ -69,6 +78,11 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
       })
       .catch(() => setRepos([]));
   }, [me?.user, edit]);
+
+  const [server, setServer] = useState<{ attestor: string | null; relayer: string | null } | null>(null);
+  useEffect(() => {
+    api<{ attestor: string | null; relayer: string | null }>("/api/attestor").then(setServer).catch(() => setServer({ attestor: null, relayer: null }));
+  }, []);
 
   const lookupIssue = async () => {
     if (!f.repo || !f.issueNo) return;
@@ -109,6 +123,13 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
       if (!/^0x[0-9a-fA-F]{40}$/.test(f.reviewerAddress.trim())) e.reviewerAddress = "Enter a 0x wallet address";
       if (preview.error) e.total = preview.error;
       if (!f.expiresAt || fromUtcInput(f.expiresAt) < Date.now() / 1000 + 600) e.expiresAt = "Pick a time at least 10 minutes from now";
+      if (f.payoutMode === "proof") {
+        if (!/\.(test|spec)\.[cm]?[jt]s$/.test(f.testPath.trim())) e.testPath = "Name the test file, for example tests/invoice-jpy.test.js";
+        if (!f.testName.trim()) e.testName = "Name the test that must fail now and pass after the fix";
+        if (!f.expectedFailure.trim()) e.expectedFailure = "Describe the failure that proves the bug";
+        if (f.attestor.trim() && !/^0x[0-9a-fA-F]{40}$/.test(f.attestor.trim())) e.attestor = "Enter a 0x address or leave it empty";
+        if (!f.attestor.trim() && !server?.attestor) e.attestor = "This server has no attestor; enter one";
+      }
     }
     setErrors(e);
     return !Object.values(e).some(Boolean);
@@ -243,6 +264,57 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
                   <input className="field num" type="datetime-local" value={f.expiresAt} onChange={set("expiresAt")} {...ids("expiresAt")} />
                 </Field>
               </div>
+              <fieldset className="grid gap-3">
+                <legend className="mb-2 text-sm font-medium text-text">How payouts are released</legend>
+                <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Payout mode">
+                  {([
+                    ["proof", FlaskConical, "Pay on CI proof", "Reviewer is paid when the agreed test fails on the current code. Developer is paid when the same test passes after the merge. Works for people and AI agents."],
+                    ["manual", UserCheck, "Approve each payout", "You read the review and the merged PR and sign each release from your wallet."],
+                  ] as const).map(([mode, Icon, title, body]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={f.payoutMode === mode}
+                      onClick={() => setF((x) => ({ ...x, payoutMode: mode }))}
+                      className={cx(
+                        "grid gap-1.5 rounded-xl p-4 text-left ring-1 ring-inset transition-colors",
+                        f.payoutMode === mode ? "bg-white/[0.05] ring-white/25" : "ring-line hover:bg-white/[0.02]",
+                      )}
+                    >
+                      <span className="flex items-center gap-2 text-sm font-medium text-text">
+                        <Icon size={15} aria-hidden className={f.payoutMode === mode ? "text-mint" : "text-muted"} /> {title}
+                      </span>
+                      <span className="text-[0.8125rem] leading-relaxed text-muted">{body}</span>
+                    </button>
+                  ))}
+                </div>
+                {f.payoutMode === "proof" && (
+                  <div className="grid gap-4 rounded-xl bg-white/[0.02] p-4 ring-1 ring-inset ring-line sm:grid-cols-2">
+                    <Field id="testPath" label="Test file" error={errors.testPath} hint="The reproduction PR may only add this file.">
+                      <input className="field font-mono text-[0.8125rem]" placeholder="tests/invoice-jpy.test.js" value={f.testPath} onChange={set("testPath")} spellCheck={false} {...ids("testPath")} />
+                    </Field>
+                    <Field id="testName" label="Test name" error={errors.testName} hint="Fails before the fix, passes after it.">
+                      <input className="field" placeholder="JPY total rounds once, not per line" value={f.testName} onChange={set("testName")} {...ids("testName")} />
+                    </Field>
+                    <Field id="expectedFailure" label="Failure that proves the bug" error={errors.expectedFailure} hint="Text the failing assertion must contain.">
+                      <input className="field font-mono text-[0.8125rem]" placeholder="999 !== 1000" value={f.expectedFailure} onChange={set("expectedFailure")} spellCheck={false} {...ids("expectedFailure")} />
+                    </Field>
+                    <Field
+                      id="attestor"
+                      label="Attestor"
+                      error={errors.attestor}
+                      hint={server?.attestor ? `Empty uses this server's attestor ${server.attestor.slice(0, 6)}…${server.attestor.slice(-4)}. It signs CI results and never holds funds.` : "Address that signs CI results. It can never be paid."}
+                    >
+                      <input className="field font-mono text-[0.8125rem]" placeholder={server?.attestor ?? "0x…"} value={f.attestor} onChange={set("attestor")} spellCheck={false} {...ids("attestor")} />
+                    </Field>
+                    <p className="flex items-start gap-2 text-[0.8125rem] text-muted sm:col-span-2">
+                      <Bot size={15} className="mt-0.5 shrink-0 text-faint" aria-hidden />
+                      The reviewer can be an AI agent with its own GitHub account and wallet, like <span className="font-mono text-text">repro-agent</span>. It is paid on the same evidence as a person.
+                    </p>
+                  </div>
+                )}
+              </fieldset>
               {!preview.error && "reviewer" in preview && (
                 <p className="text-[0.8125rem] text-muted">
                   Reviewer gets <span className="num text-text">{formatAmount(preview.reviewer!)}</span>, developer gets{" "}
@@ -276,6 +348,19 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
                   <span className="num text-text">{formatAmount(preview.total!)} tUSD8</span>
                 </div>
                 <div className="my-2 border-t border-dashed border-line-strong" />
+                {f.payoutMode === "proof" ? (
+                  <div className="grid gap-1 text-[0.8125rem] text-muted">
+                    <p>
+                      Paid on CI proof: <span className="font-mono text-text">{f.testPath}</span> › <span className="text-text">{f.testName}</span>
+                    </p>
+                    <p>
+                      Reviewer: fails with <span className="font-mono text-text">{f.expectedFailure}</span> on the current code. Developer: the same file passes after the merge.
+                    </p>
+                    <p>Attestor <span className="font-mono text-text">{(f.attestor.trim() || server?.attestor || "").slice(0, 10)}…</span></p>
+                  </div>
+                ) : (
+                  <p className="text-[0.8125rem] text-muted">You approve each payout from your wallet.</p>
+                )}
                 <p className="text-[0.8125rem] text-muted">Expires {utc(fromUtcInput(f.expiresAt))}</p>
               </div>
               <div className="flex gap-3 rounded-xl bg-white/[0.03] p-4 text-[0.8125rem] text-muted ring-1 ring-inset ring-line">

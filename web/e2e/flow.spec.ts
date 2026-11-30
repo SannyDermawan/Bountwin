@@ -53,7 +53,7 @@ test("main demo: fund, pay reviewer 20% while 80% stays locked, then pay develop
 
   await page.goto(url);
   await as(page, /Maya/);
-  await page.getByRole("button", { name: /Approve and fund/ }).click();
+  await page.getByRole("button", { name: /Sign and fund/ }).click();
   await expect(page.getByText("Funding: confirmed")).toBeVisible({ timeout: 60_000 });
 
   const post = (data: object) => page.request.post("/api/dev/fixture", { data: { bountyId: id, ...data }, headers: { origin: "http://localhost:3000" } }).then((r) => r.json());
