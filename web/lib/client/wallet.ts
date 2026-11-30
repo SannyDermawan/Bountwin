@@ -25,19 +25,28 @@ export const getInjected = (): Eip1193 | null =>
 
 export const publicClient = createPublicClient({ chain: viemChain, transport: http(chain.rpc) });
 
-// Well-known Anvil test keys (accounts 1-3). Only usable against the local chain.
-const DEMO_KEYS: Record<Role, `0x${string}`> = {
+// Well-known Anvil test keys (accounts 1-3) for the local chain.
+const ANVIL_KEYS: Record<Role, `0x${string}`> = {
   maintainer: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
   developer: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
   reviewer: "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
 };
-export const demoWalletsEnabled = chain.key === "local" && process.env.NEXT_PUBLIC_DEMO_WALLETS === "1";
+// Testnet rehearsal: run the same three-persona flow against Aevum with throwaway testnet keys.
+// These are inlined into the browser bundle, so they are only ever set for a localhost run, never on a hosted deploy.
+const REHEARSAL_KEYS = {
+  maintainer: process.env.NEXT_PUBLIC_DEMO_KEY_MAINTAINER,
+  developer: process.env.NEXT_PUBLIC_DEMO_KEY_DEVELOPER,
+  reviewer: process.env.NEXT_PUBLIC_DEMO_KEY_REVIEWER,
+} as Record<Role, `0x${string}` | undefined>;
+const rehearsal = Object.values(REHEARSAL_KEYS).every(Boolean);
+const DEMO_KEYS = (rehearsal ? REHEARSAL_KEYS : ANVIL_KEYS) as Record<Role, `0x${string}`>;
+export const demoWalletsEnabled = process.env.NEXT_PUBLIC_DEMO_WALLETS === "1" && (chain.key === "local" || rehearsal);
 export const demoAddress = (r: Role) => privateKeyToAccount(DEMO_KEYS[r]).address;
 
 export type Wallet = { kind: "injected" | "demo"; address: Address; client: WalletClient };
 
 export function demoWallet(role: Role): Wallet {
-  if (!demoWalletsEnabled) throw new Error("Demo wallets only exist on the local chain");
+  if (!demoWalletsEnabled) throw new Error("Demo wallets are only available on the local chain or a localhost testnet rehearsal");
   const account = privateKeyToAccount(DEMO_KEYS[role]);
   return { kind: "demo", address: account.address, client: createWalletClient({ account, chain: viemChain, transport: http(chain.rpc) }) };
 }

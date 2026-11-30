@@ -8,8 +8,21 @@ Built for [Aevum Builder Challenge #1](https://dorahacks.io/hackathon/qday/detai
 |---|---|
 | Network | QDay Aevum Testnet · chain `44005` (`0xABE5`) · gas `tQDAY` |
 | Payout token | tUSD8 (6 decimals) `0x456569838f1d43009A91ebA4263147Afd7233483` |
-| Escrow | **Deployment pending** — run `scripts/deploy-aevum.sh` (see [Deploy to Aevum](#deploy-to-aevum)); the address is then written to `deployments/aevum.json` |
+| Escrow | [`0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414`](https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414) · start block `4547770` · [`deployments/aevum.json`](deployments/aevum.json) |
 | Explorer | https://explorer-test.qday.info |
+
+## On-chain proof (QDay Aevum)
+
+One bounty of **1.00 tUSD8** (reviewer 20%, developer 80%) run through the app end to end on Aevum: three separate wallets, fund, reviewer paid while the developer share stayed locked, then the developer paid after the merge. Every receipt has `status 1`.
+
+| Step | Transaction | Block |
+|---|---|---|
+| Deploy `BountwinEscrow` | [`0xe34f7890…29287181`](https://explorer-test.qday.info/tx/0xe34f78904dbb4756d3b68a54b1a51d66f20a082b5e3e287fcafdf44f29287181) | 4547770 |
+| `fund` 1.00 tUSD8 | [`0x7596c5c8…4c069708`](https://explorer-test.qday.info/tx/0x7596c5c8d20414673417780c8b666a2c81f6fe1fc11f9ba622c677214c069708) | 4548002 |
+| `releaseReview` 0.20 to the reviewer | [`0x7ca17c6b…3712c93d`](https://explorer-test.qday.info/tx/0x7ca17c6bdba19b06da547becc20f5d9d7060d128cc4fc0c1b24694c93712c93d) | 4548009 |
+| `releaseDeveloper` 0.80 to the developer | [`0xa4c0c2d3…5e01ffdd`](https://explorer-test.qday.info/tx/0xa4c0c2d3e8bbf65b4ee341ceb8a4528c650df9fb31eab1209837b6375e01ffdd) | 4548016 |
+
+Balances after the run, read from tUSD8: reviewer `0xA20E…f5Cb` 0.20, developer `0xF95E…1346` 0.80, escrow 0.00. Funded 1.00 = paid 1.00 + locked 0 + refunded 0. (The faucet hands out a few tUSD8 per day, which is why the testnet bounty is 1.00 rather than the 100 used in the local demo.)
 
 ## The problem
 
@@ -96,8 +109,9 @@ Open http://localhost:3000. In the app use the account menu to sign in as **Maya
 ## Deploy to Aevum
 
 ```bash
-# 1. Fund a deployer with tQDAY at https://faucet.qday.info (and tUSD8 for the funder wallet)
-DEPLOYER_KEY=0x... ./scripts/deploy-aevum.sh
+# 1. Put a testnet deployer key in the gitignored root .env (DEPLOYER_KEY=0x...) and fund it with tQDAY
+#    (and tUSD8 for funding bounties) from https://faucet.qday.info or the QDay Discord /faucet command
+./scripts/deploy-aevum.sh
 #    checks eth_chainId = 44005, tUSD8 bytecode and decimals() = 6, gas balance; deploys; writes deployments/aevum.json
 # 2. Configure the web app (see web/.env.example) and deploy it, e.g. with Docker:
 docker build -t bountwin web --build-arg NEXT_PUBLIC_ESCROW_ADDRESS=0x... --build-arg NEXT_PUBLIC_ESCROW_START_BLOCK=...
@@ -105,6 +119,17 @@ docker run -p 3000:3000 -v bountwin-data:/data --env-file web/.env.production bo
 ```
 
 GitHub OAuth App callback URL: `https://<your-host>/api/auth/github/callback`.
+
+### Rehearse on Aevum from localhost
+
+`./scripts/rehearse-aevum.sh` runs the app against the deployed Aevum escrow and the real tUSD8, with fixture GitHub and the three testnet wallets from the root `.env` (`DEPLOYER_KEY`, `DEVELOPER_KEY`, `REVIEWER_KEY`) as Maya, Andi and Budi. The proof above came from:
+
+```bash
+./scripts/rehearse-aevum.sh &                                   # app on http://localhost:3000, Aevum mode
+cd web && E2E_DEVELOPER=0x… E2E_REVIEWER=0x… E2E_TOTAL=1 npx playwright test -g "main demo"
+```
+
+The rehearsal inlines those testnet keys into the browser bundle, so it is for localhost only; a hosted deploy uses MetaMask and GitHub OAuth.
 
 ## Environment variables
 

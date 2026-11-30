@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const DEV = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
-const REV = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
+// Defaults are Anvil accounts 2-3; a testnet rehearsal passes its own wallets and a smaller total.
+const DEV = process.env.E2E_DEVELOPER ?? "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+const REV = process.env.E2E_REVIEWER ?? "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
+const TOTAL = Number(process.env.E2E_TOTAL ?? "100");
+const fmt = (n: number) => n.toFixed(2);
 
 /** Switch persona through the account menu; the local demo wallet is linked by signature. */
 async function as(page: Page, label: RegExp) {
@@ -24,7 +27,7 @@ test("unknown bounty id is a 404", async ({ page }) => {
   expect(res?.status()).toBe(404);
 });
 
-test("main demo: fund 100, pay reviewer 20 while 80 stays locked, then pay developer 80", async ({ page }) => {
+test("main demo: fund, pay reviewer 20% while 80% stays locked, then pay developer", async ({ page }) => {
   await page.goto("/app");
   await as(page, /Maya/);
 
@@ -34,7 +37,7 @@ test("main demo: fund 100, pay reviewer 20 while 80 stays locked, then pay devel
     data: {
       repo: "bountwin-labs/ledger-kit", issueNo: number, title: "E2E bounty", acceptanceCriteria: "Totals match.", baseBranch: "main",
       developerLogin: "andi-dev", developerAddress: DEV, reviewerLogin: "budi-review", reviewerAddress: REV,
-      total: "100", reviewerPercent: "20", expiresAt: Math.floor(Date.now() / 1000) + 7 * 86400,
+      total: String(TOTAL), reviewerPercent: "20", expiresAt: Math.floor(Date.now() / 1000) + 7 * 86400,
     },
   });
   expect(draft.ok()).toBeTruthy();
@@ -68,8 +71,8 @@ test("main demo: fund 100, pay reviewer 20 while 80 stays locked, then pay devel
   await expect(page.getByText("Review payout: confirmed")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Waiting for the developer to update the PR")).toBeVisible();
   const summary = page.getByRole("region", { name: "Summary" });
-  await expect(summary).toContainText("20.00");
-  await expect(summary).toContainText("80.00");
+  await expect(summary).toContainText(fmt(TOTAL * 0.2));
+  await expect(summary).toContainText(fmt(TOTAL * 0.8));
 
   await post({ action: "pushCommit" });
   await post({ action: "merge" });

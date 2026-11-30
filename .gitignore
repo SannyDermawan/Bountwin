@@ -5,6 +5,7 @@ out/
 .env.local
 .env*.local
 web/.data/
+web/.data-aevum/
 .anvil/
 contracts/out/
 contracts/cache/
@@ -14,3 +15,4 @@ contracts/broadcast/*/31337/
 test-results/
 playwright-report/
 .claude/settings.local.json
+*.log
