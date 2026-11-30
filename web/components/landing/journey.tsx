@@ -774,8 +774,8 @@ export function Journey() {
     <MotionConfig reducedMotion="user">
       <section id="demo" ref={section} className="relative scroll-mt-20 px-4 pt-28 sm:px-6 lg:pt-48">
         <div className="text-center">
-          <h2 className="rc-section-title">From sign-in to settled, in six steps.</h2>
-          <p className="rc-section-sub">Scroll to watch one bounty go through the real app.</p>
+          <h2 className="rc-section-title">From sign-in to settled, in six steps</h2>
+          <p className="rc-section-sub">Scroll to watch one bounty go through the real app</p>
         </div>
 
         <div className="sticky top-[86px] z-30 mt-10 flex justify-center">

@@ -1,102 +1,99 @@
 "use client";
 import Link from "next/link";
-import { useId, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest,
-  Hash, Lock, MessageSquareWarning, UserRound, X,
-} from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, GitMerge, GitPullRequest, Lock, MessageSquareWarning, X } from "lucide-react";
+import { chain, explorerAddress } from "@/lib/chain";
 import { Avatar, Pill, cx } from "../ui";
 
-/* ------------------------------------------------------------ Carousel: GitHub checks */
-const CHECKS: { title: string; icon: ReactNode; body: string; bg: string; glow: string; visual: ReactNode }[] = [
-  {
-    title: "Author",
-    icon: <UserRound size={15} />,
-    body: "The PR must come from the GitHub account named in the terms, matched by numeric ID.",
-    bg: "radial-gradient(94% 78% at 50% 30%, rgb(43 120 98 / 0.7), rgb(9 26 22 / 0.5))",
-    glow: "rgb(46 212 150 / 0.08)",
-    visual: <CheckList rows={[["@andi-dev · id 9002", true], ["@someone-else", false]]} />,
-  },
-  {
-    title: "Repository and branch",
-    icon: <GitBranch size={15} />,
-    body: "Same repository ID and the base branch agreed before funding. Forks and side branches are rejected with the field named.",
-    bg: "radial-gradient(94% 78% at 50% 30%, rgb(43 94 180 / 0.7), rgb(13 16 35 / 0.45))",
-    glow: "rgb(7 13 79 / 0.1)",
-    visual: <CheckList rows={[["ledger-kit → main", true], ['targets "develop"', false]]} />,
-  },
-  {
-    title: "Issue link",
-    icon: <Hash size={15} />,
-    body: "The PR title or body has to reference the bounty issue, like Fixes #42.",
-    bg: "radial-gradient(90% 60% at 50% 35%, rgb(120 86 30 / 0.7), rgb(32 22 8 / 0.45))",
-    glow: "rgb(242 196 109 / 0.06)",
-    visual: <CheckList rows={[["Fixes #42", true], ["no reference", false]]} />,
-  },
-  {
-    title: "Review commit",
-    icon: <GitCommitHorizontal size={15} />,
-    body: "A review only counts for the commit it was written on. New commits make it stale until the reviewer looks again.",
-    bg: "radial-gradient(99% 100% at 50% 0%, rgb(84 44 120 / 0.7), rgb(26 10 38 / 0.45))",
-    glow: "rgb(85 0 98 / 0.1)",
-    visual: <CheckList rows={[["3f9c2a1 = PR head", true], ["dismissed review", false]]} />,
-  },
-  {
-    title: "Merge",
-    icon: <GitMerge size={15} />,
-    body: "The developer payout unlocks only after GitHub reports the matching PR as merged, and only when the maintainer signs.",
-    bg: "radial-gradient(84% 70% at 50% 38%, rgb(2 96 101 / 0.6), rgb(5 40 52 / 0.25))",
-    glow: "rgb(3 122 129 / 0.09)",
-    visual: <CheckList rows={[["merged_at 2026-12-03", true], ["closed, not merged", false]]} />,
-  },
+/* ------------------------------------------------------------ Checks: a PR merge box with scenarios */
+type State = "ok" | "fail" | "wait";
+type CheckRow = { name: string; ok: string };
+const CHECKS: CheckRow[] = [
+  { name: "Author", ok: "@andi-dev, GitHub id 9002, as named in the terms" },
+  { name: "Repository and base branch", ok: "bountwin-labs/ledger-kit → main" },
+  { name: "Issue reference", ok: "PR body says Fixes #42" },
+  { name: "Review commit", ok: "Review written on 3f9c2a1, the current PR head" },
+  { name: "Merge", ok: "Merged into main as a41d07e" },
 ];
 
-function CheckList({ rows }: { rows: [string, boolean][] }) {
-  return (
-    <ul className="grid gap-2">
-      {rows.map(([t, ok]) => (
-        <li key={t} className="flex items-center gap-2.5 rounded-lg bg-black/25 px-3 py-2.5 text-[0.8125rem] backdrop-blur-sm">
-          <span className={cx("grid size-5 place-items-center rounded-full", ok ? "bg-mint/20 text-mint" : "bg-red/15 text-red")} aria-hidden>
-            {ok ? <Check size={12} /> : <X size={12} />}
-          </span>
-          <span className="font-mono text-text/90">{t}</span>
-          <span className="sr-only">{ok ? "passes" : "rejected"}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+type Scenario = { label: string; rows: Record<number, [State, string]>; verdict: [State, string] };
+const SCENARIOS: Scenario[] = [
+  { label: "Valid PR", rows: {}, verdict: ["ok", "Both payouts can be prepared. The maintainer signs each one"] },
+  { label: "Wrong branch", rows: { 1: ["fail", 'Targets "develop", the terms say main'] }, verdict: ["fail", "Rejected before anything is linked. Field: branch"] },
+  { label: "Stale review", rows: { 3: ["fail", "PR head moved to 8be41d0 after the review"] }, verdict: ["wait", "Reviewer payout held until a review on the new commit"] },
+  { label: "Not merged", rows: { 4: ["wait", "Open, waiting for the maintainer to merge"] }, verdict: ["wait", "Developer share stays locked in escrow"] },
+];
+
+const STATE_ICON: Record<State, ReactNode> = {
+  ok: <Check size={13} strokeWidth={2.25} />,
+  fail: <X size={13} strokeWidth={2.25} />,
+  wait: <Clock3 size={13} />,
+};
+const STATE_CLASS: Record<State, string> = {
+  ok: "text-mint",
+  fail: "text-red",
+  wait: "text-amber",
+};
 
 export function Checks() {
-  const track = useRef<HTMLDivElement>(null);
-  const scroll = (dir: number) => track.current?.scrollBy({ left: dir * 340, behavior: "smooth" });
+  const [n, setN] = useState(0);
+  const sc = SCENARIOS[n];
+  const failing = Object.values(sc.rows).filter(([s]) => s !== "ok").length;
   return (
-    <section id="checks" className="scroll-mt-20 py-28 lg:py-40">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <h2 className="rc-section-title">There is a check for that.</h2>
-        <p className="rc-section-sub">Bountwin reads GitHub before it prepares any payout.</p>
+    <section id="checks" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-28 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-40">
+      <div>
+        <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Five checks before any payout</h2>
+        <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+          Bountwin reads the pull request and the review from GitHub, then prepares the transaction. If a check fails, the field is named and nothing is signed.
+        </p>
+        <div role="tablist" aria-label="Example pull requests" className="mt-8 grid w-fit grid-cols-2 gap-1 rounded-[10px] bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.06] sm:grid-cols-4">
+          {SCENARIOS.map((x, i) => (
+            <button
+              key={x.label}
+              role="tab"
+              aria-selected={n === i}
+              onClick={() => setN(i)}
+              className={cx("h-8 whitespace-nowrap rounded-md px-3 text-[0.8125rem] transition-colors duration-200", n === i ? "bg-white/[0.08] text-text shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" : "text-muted hover:text-text")}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div ref={track} className="hide-scrollbar mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto px-4 pb-10 sm:px-[max(1.5rem,calc((100vw-72rem)/2+1.5rem))]" tabIndex={0} aria-label="GitHub checks">
-        {CHECKS.map((c) => (
-          <article key={c.title} className="rc-card flex w-[300px] shrink-0 snap-start flex-col p-5 sm:w-[320px]" style={{ backgroundImage: c.bg, boxShadow: `inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 20px 3px ${c.glow}, 0 0 40px 20px ${c.glow}, inset 0 0 0 1px rgb(255 255 255 / 0.06)` }}>
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 place-items-center rounded-lg bg-white/10 text-text" aria-hidden>
-                {c.icon}
-              </span>
-              <h3 className="flex-1 text-[0.9375rem] font-medium text-text">{c.title}</h3>
-            </div>
-            <p className="mt-3 min-h-[4.5rem] text-sm leading-relaxed text-text/80">{c.body}</p>
-            <div className="mt-auto pt-10">{c.visual}</div>
-          </article>
-        ))}
-      </div>
-      <div className="mx-auto flex max-w-6xl items-center justify-end gap-2 px-4 sm:px-6">
-        <button className="btn btn-secondary size-9 rounded-full p-0" onClick={() => scroll(-1)} aria-label="Previous checks">
-          <ChevronLeft size={16} aria-hidden />
-        </button>
-        <button className="btn btn-secondary size-9 rounded-full p-0" onClick={() => scroll(1)} aria-label="Next checks">
-          <ChevronRight size={16} aria-hidden />
-        </button>
+
+      <div className="card overflow-hidden" role="tabpanel" aria-live="polite">
+        <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+          <span className="grid size-8 place-items-center rounded-full bg-white/[0.06] text-muted" aria-hidden>
+            {n === 0 ? <GitMerge size={15} /> : <GitPullRequest size={15} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm text-text">Fix JPY rounding in CSV export #57</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-faint">
+              <Avatar login="andi-dev" size={14} /> andi-dev wants to merge into <span className="font-mono text-muted">{n === 1 ? "develop" : "main"}</span>
+            </p>
+          </div>
+          <span className="num text-xs text-faint">{failing ? `${CHECKS.length - failing} of ${CHECKS.length} passed` : "All passed"}</span>
+        </div>
+        <ul>
+          {CHECKS.map((c, i) => {
+            const [state, text] = sc.rows[i] ?? (["ok", c.ok] as [State, string]);
+            return (
+              <li key={c.name} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-3 border-b border-line px-5 py-3 last:border-b-0">
+                <span className={cx("mt-px transition-colors duration-200", STATE_CLASS[state])} aria-hidden>
+                  {STATE_ICON[state]}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm text-text">{c.name}</p>
+                  <p className={cx("mt-0.5 truncate font-mono text-xs transition-colors duration-200", state === "ok" ? "text-faint" : STATE_CLASS[state])}>{text}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className={cx("flex items-center gap-2 border-t border-line bg-white/[0.02] px-5 py-3 text-[0.8125rem]", STATE_CLASS[sc.verdict[0]])}>
+          <span aria-hidden>{STATE_ICON[sc.verdict[0]]}</span>
+          <span className="text-text">{sc.verdict[1]}</span>
+        </p>
       </div>
     </section>
   );
@@ -121,8 +118,8 @@ export function Proof() {
   return (
     <section id="proof" className="mx-auto max-w-5xl scroll-mt-24 px-4 py-28 sm:px-6 lg:py-40">
       <div className="text-center">
-        <h2 className="rc-section-title">Proof anyone can open.</h2>
-        <p className="rc-section-sub">Every bounty has a public, read-only page. No wallet needed.</p>
+        <h2 className="rc-section-title">Proof anyone can open</h2>
+        <p className="rc-section-sub">Every bounty has a public, read-only page. No wallet needed</p>
       </div>
       <div className="rc-bento mt-14 overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/[0.07] px-5 py-4">
@@ -138,7 +135,7 @@ export function Proof() {
             <ShareRow login="budi-review" role="Reviewer · Changes requested" amount="20.00" status={<Pill tone="mint" icon={<Check size={12} aria-hidden />}>Paid</Pill>} />
             <ShareRow login="andi-dev" role="Developer · PR open" amount="80.00" status={<Pill tone="amber" icon={<Lock size={12} aria-hidden />}>Locked</Pill>} />
             <p className="flex items-center gap-2 border-t border-dashed border-white/10 px-5 py-3.5 text-[0.8125rem] text-muted">
-              <MessageSquareWarning size={14} className="text-amber" aria-hidden /> Next: waiting for the developer to update the PR.
+              <MessageSquareWarning size={14} className="text-amber" aria-hidden /> Next: waiting for the developer to update the PR
             </p>
           </div>
           <dl className="grid content-start gap-3 p-5 text-[0.8125rem]">
@@ -148,9 +145,7 @@ export function Proof() {
                 <dd className="num text-text">{v}</dd>
               </div>
             ))}
-            <p className="mt-1 border-t border-dashed border-white/10 pt-3 font-mono text-[0.6875rem] leading-relaxed text-faint">
-              read from the escrow, not the database
-            </p>
+            <p className="mt-1 border-t border-dashed border-white/10 pt-3 font-mono text-[0.6875rem] leading-relaxed text-faint">read from the escrow, not the database</p>
           </dl>
         </div>
       </div>
@@ -158,42 +153,82 @@ export function Proof() {
   );
 }
 
-/* ------------------------------------------------------------ Contract: rules the escrow enforces */
-const FNS = [
-  { sig: "fund(id, termsHash, developer, reviewer, total, reviewerBps, expiresAt)", note: "Locks the total and fixes the split. Rejects zero values, duplicate roles, used IDs and past expiry." },
-  { sig: "releaseReview(id, evidenceHash)", note: "Funder only, once, before expiry. Pays the stored reviewer address." },
-  { sig: "releaseDeveloper(id, mergeEvidenceHash)", note: "Funder only, once, before expiry. Pays the stored developer address." },
-  { sig: "refundExpired(id)", note: "Anyone, at or after expiry. Returns only what is still locked, always to the funder." },
+/* ------------------------------------------------------------ Contract: the source, as a file */
+type Tok = [string, "kw" | "fn" | "arg" | "cm" | "p"];
+const SRC: Tok[][] = [
+  [["// SPDX-License-Identifier: MIT · solc 0.8.28 · tUSD8, 6 decimals", "cm"]],
+  [["contract", "kw"], [" BountwinEscrow ", "fn"], ["{", "p"]],
+  [],
+  [["  // locks the total, fixes both recipients, amounts and expiry", "cm"]],
+  [["  function", "kw"], [" fund", "fn"], ["(id, termsHash, developer, reviewer,", "arg"]],
+  [["                total, reviewerBps, expiresAt)", "arg"]],
+  [],
+  [["  // funder only · once · before expiresAt · to the stored reviewer", "cm"]],
+  [["  function", "kw"], [" releaseReview", "fn"], ["(id, evidenceHash)", "arg"]],
+  [],
+  [["  // funder only · once · before expiresAt · to the stored developer", "cm"]],
+  [["  function", "kw"], [" releaseDeveloper", "fn"], ["(id, mergeEvidenceHash)", "arg"]],
+  [],
+  [["  // anyone · at or after expiresAt · unpaid shares go to the funder", "cm"]],
+  [["  function", "kw"], [" refundExpired", "fn"], ["(id)", "arg"]],
+  [["}", "p"]],
 ];
+const TOK: Record<Tok[1], string> = { kw: "text-[#c792ea]/80", fn: "text-text", arg: "text-muted", cm: "text-faint", p: "text-muted" };
+
+const repoUrl = process.env.NEXT_PUBLIC_REPO_URL;
 
 export function ContractSection() {
+  const source = repoUrl ? `${repoUrl}/blob/main/contracts/src/BountwinEscrow.sol` : null;
+  const onExplorer = chain.escrow ? explorerAddress(chain.escrow) : null;
   return (
-    <section id="contract" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-28 sm:px-6 lg:py-40">
-      <div className="grid overflow-hidden rounded-2xl border border-white/[0.07] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <div className="flex flex-col border-b border-white/[0.07] p-6 sm:p-10 lg:border-b-0 lg:border-r">
-          <h2 className="text-5xl font-normal leading-[1.05] tracking-[-0.03em] text-text sm:text-[3.5rem]">
-            Rules, not
-            <br />
-            promises.
-          </h2>
-          <p className="mt-6 max-w-xs text-sm leading-relaxed text-faint">
-            One Solidity escrow on QDay Aevum holding tUSD8. No admin key and no withdrawal path: each share pays once, only to its stored address, only before expiry.
-          </p>
-          <ul className="mt-8 grid gap-2 text-[0.8125rem] text-muted">
-            <li className="flex items-center gap-2"><Check size={14} className="text-mint" aria-hidden /> SafeERC20 + reentrancy guard</li>
-            <li className="flex items-center gap-2"><Check size={14} className="text-mint" aria-hidden /> Fee-on-transfer tokens rejected</li>
-            <li className="flex items-center gap-2"><Clock3 size={14} className="text-mint" aria-hidden /> Unpaid shares refund to the funder</li>
-          </ul>
-        </div>
-        <ul className="grid sm:grid-cols-2">
-          {FNS.map((f, i) => (
-            <li key={f.sig} className={cx("grid content-between gap-8 p-6 sm:p-7", i % 2 === 0 && "sm:border-r", i < 2 && "border-b", "border-white/[0.07]", i === 2 && "border-b sm:border-b-0")}>
-              <code className="break-words font-mono text-[0.8125rem] leading-relaxed text-mint">{f.sig}</code>
-              <p className="text-sm leading-relaxed text-faint">{f.note}</p>
-            </li>
+    <section id="contract" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-28 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-40">
+      <div>
+        <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Four functions, no admin</h2>
+        <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+          One Solidity escrow on QDay Aevum holds the tUSD8. There is no owner key and no withdrawal path, so a share can only go to the address both sides accepted, or back to the funder.
+        </p>
+        <dl className="mt-8 grid max-w-sm gap-px overflow-hidden rounded-xl bg-line text-[0.8125rem] ring-1 ring-inset ring-line">
+          {[
+            ["Token handling", "SafeERC20, fee-on-transfer rejected"],
+            ["Reentrancy", "Guarded, checks then transfers"],
+            ["Invariant", "funded = paid + locked + refunded"],
+          ].map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-4 bg-bg px-4 py-3">
+              <dt className="text-faint">{k}</dt>
+              <dd className="text-right text-text">{v}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
+        <div className="mt-6 flex gap-5 text-sm">
+          {source && (
+            <a href={source} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-text transition-colors hover:text-mint">
+              Read the source <ArrowUpRight size={14} aria-hidden />
+            </a>
+          )}
+          {onExplorer && (
+            <a href={onExplorer} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted transition-colors hover:text-text">
+              On the explorer <ArrowUpRight size={14} aria-hidden />
+            </a>
+          )}
+        </div>
       </div>
+
+      <figure className="card overflow-hidden">
+        <figcaption className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-xs">
+          <span className="rounded-md bg-white/[0.06] px-2 py-1 font-mono text-text">BountwinEscrow.sol</span>
+          <span className="ml-auto font-mono text-faint">contracts/src</span>
+        </figcaption>
+        <pre className="hide-scrollbar overflow-x-auto py-4 font-mono text-[0.75rem] leading-[1.75] sm:text-[0.8125rem]">
+          {SRC.map((line, i) => (
+            <div key={i} className="grid grid-cols-[2.75rem_auto] pr-6">
+              <span className="select-none pr-4 text-right text-white/20">{i + 1}</span>
+              <code>
+                {line.length ? line.map(([t, k], j) => <span key={j} className={TOK[k]}>{t}</span>) : " "}
+              </code>
+            </div>
+          ))}
+        </pre>
+      </figure>
     </section>
   );
 }
@@ -213,7 +248,7 @@ export function Faq() {
   return (
     <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 py-28 sm:px-6 lg:py-32">
       <div className="text-center">
-        <h2 className="rc-section-title">Questions, answered.</h2>
+        <h2 className="rc-section-title">Questions, answered</h2>
       </div>
       <ul className="mt-12 grid gap-2">
         {FAQ.map((f, i) => {
@@ -245,29 +280,23 @@ export function Faq() {
   );
 }
 
-/* ------------------------------------------------------------ Closing CTA: the split itself */
+/* ------------------------------------------------------------ Closing CTA */
 export function ClosingCta() {
   return (
-    <section className="mx-auto max-w-3xl px-4 pb-10 pt-16 text-center sm:px-6">
-      <div aria-hidden className="mx-auto flex h-24 max-w-md gap-2 sm:h-28">
-        <div className="flex w-[20%] flex-col justify-end rounded-2xl border border-mint/25 bg-gradient-to-b from-mint/25 to-mint/[0.04] p-3 text-left shadow-[0_0_60px_-10px_rgb(131_233_188/0.45)]">
-          <span className="text-[0.6875rem] text-mint">Review</span>
-          <span className="num text-sm text-text">20</span>
+    <section className="mx-auto max-w-6xl px-4 pb-8 pt-8 sm:px-6">
+      <div className="flex flex-col gap-8 pt-16 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Fund the next issue</h2>
+          <p className="mt-2 text-[0.9375rem] text-muted">One issue, two payouts, on the QDay Aevum testnet</p>
         </div>
-        <div className="flex flex-1 flex-col justify-end rounded-2xl border border-white/[0.09] bg-gradient-to-b from-white/[0.08] to-white/[0.01] p-3 text-left">
-          <span className="text-[0.6875rem] text-muted">Fix</span>
-          <span className="num text-sm text-text">80</span>
+        <div className="flex items-center gap-5">
+          <Link href="/app/bounties/new" className="btn btn-light h-10 px-4">
+            Create a bounty <ArrowRight size={14} aria-hidden />
+          </Link>
+          <Link href="/app" className="text-sm text-muted transition-colors hover:text-text">
+            Explore bounties
+          </Link>
         </div>
-      </div>
-      <h2 className="mt-12 text-[2rem] font-medium tracking-[-0.8px] text-text">Fund the next issue.</h2>
-      <p className="rc-section-sub">One issue, two payouts. Free on the QDay Aevum testnet.</p>
-      <div className="mt-8 flex flex-col items-center gap-3">
-        <Link href="/app/bounties/new" className="btn btn-light h-9 px-3.5">
-          Create a bounty <ArrowRight size={14} aria-hidden />
-        </Link>
-        <Link href="/app" className="text-xs text-text/60 transition-colors hover:text-text">
-          or explore open bounties
-        </Link>
       </div>
     </section>
   );
