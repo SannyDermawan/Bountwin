@@ -747,6 +747,7 @@ export function Journey() {
   const [active, setActive] = useState(0);
   const blocks = useRef<(HTMLDivElement | null)[]>([]);
   const [visible, setVisible] = useState(false);
+  const [ended, setEnded] = useState(false);
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -759,9 +760,14 @@ export function Journey() {
     blocks.current.forEach((b) => b && io.observe(b));
     const vis = new IntersectionObserver(([e]) => setVisible(e.isIntersecting));
     vis.observe(section.current!);
+    // hide the step tabs once the section has nearly scrolled away, so they never peek behind the navbar
+    const onScroll = () => setEnded((section.current?.getBoundingClientRect().bottom ?? 1e9) < 260);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       io.disconnect();
       vis.disconnect();
+      window.removeEventListener("scroll", onScroll);
     };
   }, []);
 
@@ -778,7 +784,7 @@ export function Journey() {
           <p className="rc-section-sub">Scroll to watch one bounty go through the real app</p>
         </div>
 
-        <div className="sticky top-[86px] z-30 mt-10 flex justify-center">
+        <div className={cx("sticky top-[86px] z-30 mt-10 flex justify-center transition-opacity duration-300", ended && "pointer-events-none opacity-0")}>
           <div className="hide-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-full border border-white/[0.09] bg-[#0c0d10]/85 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_10px_30px_rgb(0_0_0/0.5)] backdrop-blur-md" role="tablist" aria-label="Walkthrough steps">
             {CHAPTERS.map((c, i) => (
               <button key={c.tab} role="tab" aria-selected={active === i} onClick={() => jump(i)} className={cx("relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[0.8125rem] transition-colors duration-200", active === i ? "text-white" : "text-white/50 hover:text-white/80")}>

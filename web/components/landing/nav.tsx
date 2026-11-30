@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { ArrowRight, CircleHelp, Receipt, ShieldCheck, Workflow } from "lucide-react";
 import { Logo, cx } from "../ui";
 
@@ -11,11 +11,35 @@ const LINKS = [
   { href: "#faq", label: "FAQ", icon: CircleHelp },
 ] as const;
 
+const NAV_CLEARANCE = 116; // capsule (16 top + 58 tall) plus breathing room
+
+/** Scrolls so the section's content (not its padding) starts just below the capsule. */
+function goTo(e: MouseEvent<HTMLAnchorElement>, href: string) {
+  const el = document.querySelector<HTMLElement>(href);
+  if (!el) return;
+  e.preventDefault();
+  const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+  const top = el.getBoundingClientRect().top + window.scrollY + pad - NAV_CLEARANCE;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+  history.replaceState(null, "", href);
+}
+
 /** Transparent over the hero; after scrolling it condenses into a floating glass capsule. */
 export function SiteNav() {
   const [scrolled, setScrolled] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 24);
+    const on = () => {
+      setScrolled(window.scrollY > 24);
+      // the last section whose top has passed the middle of the viewport
+      let cur: string | null = null;
+      for (const { href } of LINKS) {
+        const el = document.querySelector(href);
+        if (el && el.getBoundingClientRect().top < window.innerHeight * 0.45) cur = href;
+      }
+      setActive(cur);
+    };
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
@@ -37,14 +61,23 @@ export function SiteNav() {
         </Link>
         <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-0.5 lg:flex">
           {LINKS.map(({ href, label, icon: Icon }) => (
-            <a key={href} href={href} className="group inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.9375rem] text-white/75 transition-colors duration-200 hover:bg-white/[0.05] hover:text-white">
-              <Icon size={15} aria-hidden className="text-white/45 transition-colors group-hover:text-mint" />
+            <a
+              key={href}
+              href={href}
+              onClick={(e) => goTo(e, href)}
+              aria-current={active === href ? "location" : undefined}
+              className={cx(
+                "group inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.9375rem] transition-colors duration-200 hover:bg-white/[0.05] hover:text-white",
+                active === href ? "bg-white/[0.07] text-white" : "text-white/75",
+              )}
+            >
+              <Icon size={15} aria-hidden className={cx("transition-colors group-hover:text-mint", active === href ? "text-mint" : "text-white/45")} />
               {label}
             </a>
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <a href="#faq" className="rounded-full px-3 py-2 text-sm text-white/70 hover:text-white lg:hidden">
+          <a href="#faq" onClick={(e) => goTo(e, "#faq")} className="rounded-full px-3 py-2 text-sm text-white/70 hover:text-white lg:hidden">
             FAQ
           </a>
           <Link

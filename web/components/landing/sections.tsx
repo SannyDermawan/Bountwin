@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, GitMerge, GitPullRequest, Lock, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, Clock3, FileCode2, GitMerge, GitPullRequest, Lock, Receipt, ShieldCheck, X } from "lucide-react";
 import { chain, explorerAddress } from "@/lib/chain";
 import { Avatar, Pill, cx } from "../ui";
 import { Stripes } from "./stripes";
@@ -43,18 +43,21 @@ export function Checks() {
   return (
     <section id="checks" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-20">
       <div>
-        <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Five checks before any payout</h2>
-        <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+        <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
+          <ShieldCheck size={14} aria-hidden /> GitHub checks
+        </p>
+        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Five checks before any payout</h2>
+        <p className="mt-4 max-w-sm text-base leading-relaxed text-white/55">
           Bountwin reads the pull request and the review from GitHub, then prepares the transaction. If a check fails, the field is named and nothing is signed.
         </p>
-        <div role="tablist" aria-label="Example pull requests" className="mt-8 grid w-fit grid-cols-2 gap-1 rounded-[10px] bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.06] sm:grid-cols-4">
+        <div role="tablist" aria-label="Example pull requests" className="mt-8 inline-flex max-w-full flex-wrap gap-1 rounded-[10px] bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.06]">
           {SCENARIOS.map((x, i) => (
             <button
               key={x.label}
               role="tab"
               aria-selected={n === i}
               onClick={() => setN(i)}
-              className={cx("h-8 whitespace-nowrap rounded-md px-3 text-[0.8125rem] transition-colors duration-200", n === i ? "bg-white/[0.08] text-text shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" : "text-muted hover:text-text")}
+              className={cx("inline-flex h-8 items-center justify-center whitespace-nowrap rounded-md px-3.5 text-[0.8125rem] transition-colors duration-200", n === i ? "bg-white/[0.08] text-text shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" : "text-muted hover:text-text")}
             >
               {x.label}
             </button>
@@ -62,7 +65,7 @@ export function Checks() {
         </div>
       </div>
 
-      <div className="card overflow-hidden" role="tabpanel" aria-live="polite">
+      <div className="frame reveal overflow-hidden" role="tabpanel" aria-live="polite">
         <div className="flex items-center gap-3 border-b border-line px-5 py-4">
           <span className="grid size-8 place-items-center rounded-full bg-white/[0.06] text-muted" aria-hidden>
             {n === 0 ? <GitMerge size={15} /> : <GitPullRequest size={15} />}
@@ -123,7 +126,7 @@ function ShareRow({ login, role, amount, status }: { login: string; role: string
 export function Proof() {
   return (
     <section id="proof" className="mx-auto grid max-w-6xl scroll-mt-24 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16 lg:py-20">
-      <div className="card overflow-hidden">
+      <div className="frame reveal overflow-hidden">
         <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-md bg-white/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
             <Lock size={11} aria-hidden /> bountwin.app/app/bounties/bwypampbww
@@ -181,8 +184,11 @@ export function Proof() {
       </div>
 
       <div>
-        <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Proof anyone can open</h2>
-        <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+        <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
+          <Receipt size={14} aria-hidden /> Public proof
+        </p>
+        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Proof anyone can open</h2>
+        <p className="mt-4 max-w-sm text-base leading-relaxed text-white/55">
           Every bounty has a public page. Share the link in the issue and anyone can see who was paid, what is still locked and the transaction behind each payout.
         </p>
         <ul className="mt-6 grid max-w-sm gap-2.5 text-[0.8125rem] text-muted">
@@ -230,8 +236,11 @@ export function ContractSection() {
   return (
     <section id="contract" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-20">
       <div>
-        <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Four functions, no admin</h2>
-        <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
+        <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
+          <FileCode2 size={14} aria-hidden /> The contract
+        </p>
+        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Four functions, no admin</h2>
+        <p className="mt-4 max-w-sm text-base leading-relaxed text-white/55">
           One Solidity escrow on QDay Aevum holds the tUSD8. There is no owner key and no withdrawal path, so a share can only go to the address both sides accepted, or back to the funder.
         </p>
         <dl className="mt-8 grid max-w-sm gap-px overflow-hidden rounded-xl bg-line text-[0.8125rem] ring-1 ring-inset ring-line">
@@ -260,7 +269,7 @@ export function ContractSection() {
         </div>
       </div>
 
-      <figure className="card overflow-hidden">
+      <figure className="frame reveal overflow-hidden">
         <figcaption className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-xs">
           <span className="rounded-md bg-white/[0.06] px-2 py-1 font-mono text-text">BountwinEscrow.sol</span>
           <span className="ml-auto font-mono text-faint">contracts/src</span>
@@ -293,29 +302,38 @@ export function Faq() {
   const [open, setOpen] = useState<number | null>(0);
   const base = useId();
   return (
-    <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 py-16 sm:px-6 lg:py-20">
-      <div className="text-center">
-        <h2 className="rc-section-title">Questions, answered</h2>
+    <section id="faq" className="mx-auto grid max-w-6xl scroll-mt-20 items-start gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-20">
+      <div className="lg:sticky lg:top-28">
+        <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
+          <CircleHelp size={14} aria-hidden /> FAQ
+        </p>
+        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Questions, answered</h2>
+        <p className="mt-4 max-w-sm text-base leading-relaxed text-white/55">Approvals, expiry, what the contract can and cannot see, and the testnet.</p>
+        {repoUrl && (
+          <a href={repoUrl} target="_blank" rel="noreferrer" className="mt-8 inline-flex items-center gap-1 text-sm text-text transition-colors hover:text-mint">
+            Read the full README <ArrowUpRight size={14} aria-hidden />
+          </a>
+        )}
       </div>
-      <ul className="mt-8 grid gap-2">
+      <ul className="frame reveal overflow-hidden">
         {FAQ.map((f, i) => {
           const on = open === i;
           return (
-            <li key={f.q} className={cx("rounded-xl border transition-colors duration-300", on ? "border-white/[0.09] bg-white/[0.025]" : "border-transparent")}>
+            <li key={f.q} className="border-b border-line last:border-b-0">
               <h3>
                 <button
                   id={`${base}-q${i}`}
                   aria-expanded={on}
                   aria-controls={`${base}-a${i}`}
                   onClick={() => setOpen(on ? null : i)}
-                  className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left text-[0.9375rem] font-medium text-text"
+                  className={cx("flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[0.9375rem] font-medium transition-colors duration-200", on ? "text-white" : "text-white/80 hover:text-white")}
                 >
                   {f.q}
-                  <ChevronDown size={16} aria-hidden className={cx("shrink-0 text-faint transition-transform duration-300 ease-[var(--ease-out-quint)]", on && "rotate-180")} />
+                  <ChevronDown size={16} aria-hidden className={cx("shrink-0 text-faint transition-transform duration-300 ease-[var(--ease-out-quint)]", on && "rotate-180 text-mint")} />
                 </button>
               </h3>
               <div id={`${base}-a${i}`} role="region" aria-labelledby={`${base}-q${i}`} className="grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-out-quint)]" style={{ gridTemplateRows: on ? "1fr" : "0fr", opacity: on ? 1 : 0 }}>
-                <p className="overflow-hidden px-4 text-[0.9375rem] leading-relaxed text-faint" style={{ paddingBottom: on ? "1rem" : 0 }}>
+                <p className="overflow-hidden px-5 text-[0.9375rem] leading-relaxed text-white/55" style={{ paddingBottom: on ? "1.125rem" : 0 }}>
                   {f.a}
                 </p>
               </div>
