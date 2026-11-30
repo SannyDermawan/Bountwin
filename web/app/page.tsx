@@ -1,8 +1,8 @@
 import { Footer } from "@/components/footer";
 import { Hero } from "@/components/landing/hero";
 import { SiteNav } from "@/components/landing/nav";
-import { Checks, ClosingCta, ContractSection, EdgeCases, Faq, Guarantees, HowItWorks, Proof } from "@/components/landing/sections";
-import { Showcase } from "@/components/landing/showcase";
+import { Checks, ClosingCta, ContractSection, EdgeCases, Faq, Guarantees, Proof } from "@/components/landing/sections";
+import { Journey } from "@/components/landing/journey";
 
 export default function Landing() {
   return (
@@ -10,10 +10,9 @@ export default function Landing() {
       <SiteNav />
       <main className="overflow-x-clip">
         <Hero />
-        <Showcase />
+        <Journey />
         <Guarantees />
         <Checks />
-        <HowItWorks />
         <Proof />
         <EdgeCases />
         <ContractSection />

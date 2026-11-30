@@ -154,7 +154,7 @@ export function Checks() {
   const track = useRef<HTMLDivElement>(null);
   const scroll = (dir: number) => track.current?.scrollBy({ left: dir * 340, behavior: "smooth" });
   return (
-    <section className="py-28 lg:py-56">
+    <section id="checks" className="scroll-mt-20 py-28 lg:py-56">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <h2 className="rc-section-title">There is a check for that.</h2>
         <p className="rc-section-sub">Bountwin reads GitHub before it prepares any payout.</p>

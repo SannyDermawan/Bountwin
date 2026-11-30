@@ -6,7 +6,7 @@ import { fundingIdFor, hashJson, termsHash, type TermsInput } from "../terms";
 import type { ActivityView, BountySummary, BountyView, FundArgs, Phase, Role, ShareView, Tone } from "../types";
 import { all, logActivity, now, one, run, tx } from "./db";
 import { GitHubError, getIssue, getPull, getRepo, getUserByLogin, listReviews, referencesIssue, type GhPull } from "./github";
-import { eventsFor, indexEscrow, readOnchain, reconcileTxs, type ChainEventRow, type OnchainBounty } from "./indexer";
+import { chainNow, eventsFor, indexEscrow, readOnchain, reconcileTxs, type ChainEventRow, type OnchainBounty } from "./indexer";
 import { HttpError, randomId, requireWallet, type SessionUser } from "./session";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -424,7 +424,7 @@ export async function prepareRelease(u: SessionUser, id: string, kind: "review" 
   if (err) throw new HttpError(503, `Could not refresh GitHub, so the release is on hold: ${err}`);
   const oc = await onchainFor(b);
   if (!oc) throw new HttpError(409, "The bounty is not funded on-chain");
-  if (now() >= oc.expiresAt) throw new HttpError(409, "The bounty has expired; only a refund is possible now");
+  if ((await chainNow()) >= oc.expiresAt) throw new HttpError(409, "The bounty has expired; only a refund is possible now");
   const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id);
 
   if (kind === "review") {
@@ -477,12 +477,12 @@ function sharesFromEvents(events: ChainEventRow[]): Shares {
   return s;
 }
 
-function phaseOf(b: BountyRow, s: Shares, expiresAt: number, bothAccepted: boolean): Phase {
+function phaseOf(b: BountyRow, s: Shares, expiresAt: number, bothAccepted: boolean, t = now()): Phase {
   if (b.status === "cancelled") return "cancelled";
   if (s.developer === "none") return bothAccepted ? "ready" : "draft";
   const locked = s.developer === "locked" || s.reviewer === "locked";
   if (!locked) return s.developer === "paid" && s.reviewer === "paid" ? "settled" : "closed";
-  return now() >= expiresAt ? "expired" : "active";
+  return t >= expiresAt ? "expired" : "active";
 }
 
 /** Reconcile one bounty against GitHub and the chain, then build the public view. */
@@ -516,7 +516,8 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
 
   const acc = accepted(id, b.version);
   const bothAccepted = acc.has("developer") && acc.has("reviewer");
-  const phase = phaseOf(b, s, b.expires_at, bothAccepted);
+  const t = opts.sync === false ? now() : await chainNow();
+  const phase = phaseOf(b, s, b.expires_at, bothAccepted, t);
   const total = BigInt(b.total_units);
   const { reviewer: revAmt, developer: devAmt } = splitAmount(total, b.reviewer_bps);
 
@@ -607,7 +608,7 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
     refundTx: s.refundTx,
     nextAction: nextAction(phase, developer, reviewer, pr, latest, bothAccepted, locked),
     viewer: { roles: rolesOf(b, viewer), login: viewer?.login ?? null, wallet: viewer?.wallet ?? null },
-    sync: { githubAt: b.last_github_sync_at, githubError: b.last_github_error, chainOk, chainError, at: now() },
+    sync: { githubAt: b.last_github_sync_at, githubError: b.last_github_error, chainOk, chainError, at: t },
     createdAt: b.created_at,
   };
 }
@@ -637,12 +638,12 @@ function nextAction(
   return { text: `Waiting for PR #${pr.number} to be merged`, actor: "maintainer" };
 }
 
-export function listBounties(viewer: SessionUser | null): BountySummary[] {
+export function listBounties(viewer: SessionUser | null, t = now()): BountySummary[] {
   const rows = all<BountyRow>("SELECT * FROM bounties WHERE chain_id = ? AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 200", chain.id);
   return rows.map((b) => {
     const s = sharesFromEvents(eventsFor(b.funding_id));
     const acc = accepted(b.id, b.version);
-    const phase = phaseOf(b, s, b.expires_at, acc.has("developer") && acc.has("reviewer"));
+    const phase = phaseOf(b, s, b.expires_at, acc.has("developer") && acc.has("reviewer"), t);
     const { reviewer, developer } = splitAmount(BigInt(b.total_units), b.reviewer_bps);
     const roles = rolesOf(b, viewer);
     const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", b.id);

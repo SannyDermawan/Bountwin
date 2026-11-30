@@ -121,6 +121,15 @@ export async function readOnchain(fundingId: Hex): Promise<OnchainBounty | null>
   };
 }
 
+/** Latest block time: expiry is decided by block.timestamp, exactly like the contract. Falls back to wall clock. */
+export async function chainNow(): Promise<number> {
+  try {
+    return Number((await publicClient.getBlock()).timestamp);
+  } catch {
+    return Math.floor(Date.now() / 1000);
+  }
+}
+
 /** Confirm or fail pending transactions from their receipts. */
 export async function reconcileTxs(bountyId: string) {
   const pending = all<{ hash: string; created_at: number }>(

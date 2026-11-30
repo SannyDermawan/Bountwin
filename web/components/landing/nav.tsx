@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Logo } from "../ui";
 
 const LINKS = [
-  ["#demo", "Demo"],
-  ["#how-it-works", "How it works"],
+  ["#demo", "How it works"],
+  ["#checks", "Checks"],
   ["#faq", "FAQ"],
 ] as const;
 
