@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, CircleHelp, LayoutGrid, ShieldCheck, Workflow } from "lucide-react";
+import { ArrowRight, CircleHelp, Receipt, ShieldCheck, Workflow } from "lucide-react";
 import { Logo, cx } from "../ui";
 
 const LINKS = [
   { href: "#demo", label: "How it works", icon: Workflow },
   { href: "#checks", label: "Checks", icon: ShieldCheck },
-  { href: "/app", label: "Bounties", icon: LayoutGrid },
+  { href: "#proof", label: "Proof", icon: Receipt },
   { href: "#faq", label: "FAQ", icon: CircleHelp },
 ] as const;
 
@@ -26,18 +26,18 @@ export function SiteNav() {
       <nav
         aria-label="Main"
         className={cx(
-          "relative mx-auto flex items-center justify-between rounded-full border transition-[max-width,height,background-color,border-color,box-shadow,padding] duration-500 ease-[var(--ease-out-quint)]",
+          "relative mx-auto flex items-center justify-between rounded-full border transition-[max-width,height,background-color,border-color,box-shadow,padding,backdrop-filter] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[max-width]",
           scrolled
-            ? "h-[60px] max-w-[1080px] border-white/[0.13] bg-[rgb(18_19_24/0.78)] pl-5 pr-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-18px_rgb(0_0_0/0.8)] backdrop-blur-xl"
-            : "h-[72px] max-w-[1600px] border-transparent bg-transparent px-3 sm:px-8",
+            ? "h-[58px] max-w-[1040px] border-white/[0.14] bg-[rgb(14_15_19/0.38)] pl-5 pr-1.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_18px_40px_-18px_rgb(0_0_0/0.7)] backdrop-blur-[14px] backdrop-saturate-150"
+            : "h-[68px] max-w-[1200px] border-transparent bg-transparent pl-2 pr-1 backdrop-blur-0",
         )}
       >
         <Link href="/" className="rounded-md py-1" aria-label="Bountwin home">
           <Logo className="text-[1.0625rem]" />
         </Link>
-        <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 lg:flex">
+        <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-0.5 lg:flex">
           {LINKS.map(({ href, label, icon: Icon }) => (
-            <a key={href} href={href} className="group inline-flex items-center gap-2 rounded-full px-4 py-2 text-[0.9375rem] text-white/70 transition-colors duration-200 hover:bg-white/[0.05] hover:text-white">
+            <a key={href} href={href} className="group inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.9375rem] text-white/75 transition-colors duration-200 hover:bg-white/[0.05] hover:text-white">
               <Icon size={15} aria-hidden className="text-white/45 transition-colors group-hover:text-mint" />
               {label}
             </a>

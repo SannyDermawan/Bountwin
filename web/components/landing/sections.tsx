@@ -308,7 +308,7 @@ export function HowItWorks() {
 /* ------------------------------------------------------------ Proof (testimonial layout) */
 export function Proof() {
   return (
-    <section className="mx-auto max-w-6xl px-4 py-28 sm:px-6 lg:py-40">
+    <section id="proof" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-28 sm:px-6 lg:py-40">
       <div className="text-center">
         <h2 className="rc-section-title">Proof anyone can open.</h2>
         <p className="rc-section-sub">Every bounty has a public page. No wallet needed to read it.</p>
