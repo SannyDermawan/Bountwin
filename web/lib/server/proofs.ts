@@ -49,7 +49,7 @@ function save(b: BountyRow, kind: "repro" | "fix", pr: number, author: number | 
      ON CONFLICT(bounty_id, kind) DO UPDATE SET pr_number=excluded.pr_number, commit_sha=excluded.commit_sha, author_id=excluded.author_id,
        test_file_hash=excluded.test_file_hash, status=excluded.status, message=excluded.message, report=excluded.report, run_url=excluded.run_url,
        evidence_hash=excluded.evidence_hash, signature=NULL, deadline=NULL, relay_tx=NULL, relay_error=NULL, created_at=excluded.created_at`,
-    b.id, kind, pr, author, r.commit, r.testFileHash ?? "", status, message, JSON.stringify(r), r.runUrl, evidenceHash, now(),
+    b.id, kind, pr, r.commit, author, r.testFileHash ?? "", status, message, JSON.stringify(r), r.runUrl, evidenceHash, now(),
   );
 }
 
