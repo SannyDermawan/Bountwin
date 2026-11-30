@@ -198,13 +198,6 @@ p { text-wrap: pretty; }
   .rc-section-sub { font-size: 1.25rem; color: #7d838d; }
 
   /* Announcement pill: a light runs around the border */
-  .rc-announce {
-    position: relative; border-radius: 999px; padding: 1px;
-    background: conic-gradient(from var(--sweep), transparent 0%, rgb(131 233 188 / 0.9) 12%, transparent 22%, transparent 100%), rgb(243 245 247 / 0.1);
-    animation: border-sweep 3.2s linear infinite;
-  }
-  .rc-announce > a { display: flex; align-items: center; gap: 0.5rem; height: 2rem; padding: 0 0.875rem; border-radius: 999px; background: #0a0b0d; font-size: 0.8125rem; color: var(--color-muted); }
-  .rc-announce > a:hover { color: var(--color-text); }
 
   /* Window frame */
   .rc-frame-outer {

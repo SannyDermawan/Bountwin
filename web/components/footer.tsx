@@ -56,7 +56,6 @@ const COLUMNS: { title: string; links: L[] }[] = [
       { label: "Source code", href: repoUrl ?? null, ext: true },
       { label: "Escrow contract", href: chain.escrow ? explorerAddress(chain.escrow) : null, ext: true },
       { label: "tUSD8 token", href: explorerAddress(chain.token.address), ext: true },
-      { label: "Builder Challenge", href: "https://dorahacks.io/hackathon/qday/detail", ext: true },
     ],
   },
 ];

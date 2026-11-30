@@ -30,13 +30,6 @@ export function Hero() {
         </div>
         <p className="font-mono text-xs text-white/60 mix-blend-plus-lighter">QDay Aevum testnet · tUSD8 · Chain 44005</p>
       </div>
-      <div className="rc-fade-up-later rc-announce mt-8">
-        <a href="https://dorahacks.io/hackathon/qday/detail" target="_blank" rel="noreferrer">
-          <span className="size-1.5 rounded-full bg-mint" aria-hidden />
-          Built for Aevum Builder Challenge #1
-          <ArrowRight size={13} aria-hidden />
-        </a>
-      </div>
     </section>
   );
 }
