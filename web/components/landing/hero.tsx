@@ -7,6 +7,7 @@ export function Hero() {
   return (
     <section className="relative isolate -mt-[88px] flex flex-col items-center justify-center overflow-hidden px-4 pb-16 pt-28 text-center" style={{ minHeight: "max(640px, 100svh)" }}>
       <Stripes className="-z-10" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-56 bg-gradient-to-t from-transparent to-bg" />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-56 bg-gradient-to-b from-transparent to-bg" />
       <div className="rc-fade-up max-w-3xl">
         <h1 className="text-[2.75rem] font-semibold leading-[1.1] tracking-[-0.02em] text-white [text-shadow:0_4px_4px_rgb(0_0_0/0.15)] sm:text-[4rem]">
