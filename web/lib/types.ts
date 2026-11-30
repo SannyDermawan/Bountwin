@@ -1,0 +1,107 @@
+import type { ShareStatus, TxKind } from "./chain";
+
+export type Role = "maintainer" | "developer" | "reviewer";
+export type Tone = "neutral" | "mint" | "amber" | "red" | "blue";
+
+export type Phase = "draft" | "ready" | "active" | "settled" | "expired" | "closed" | "cancelled";
+
+export type ShareView = {
+  role: "developer" | "reviewer";
+  githubId: number;
+  login: string;
+  address: string;
+  amount: string; // base units
+  accepted: boolean;
+  share: ShareStatus;
+  payoutTx: string | null;
+  pendingTx: string | null;
+  work: { label: string; tone: Tone; detail?: string };
+};
+
+export type ReviewView = {
+  githubReviewId: number;
+  outcome: "APPROVED" | "CHANGES_REQUESTED";
+  githubState: string;
+  commitSha: string;
+  summary: string;
+  testSteps: string;
+  actualResult: string;
+  expectedResult: string;
+  evidenceHash: string;
+  htmlUrl: string;
+  submittedAt: string;
+  stale: boolean;
+  dismissed: boolean;
+};
+
+export type PullView = {
+  number: number;
+  title: string;
+  htmlUrl: string;
+  state: string;
+  headSha: string;
+  baseRef: string;
+  mergedAt: string | null;
+  mergeCommitSha: string | null;
+};
+
+export type TxView = { hash: string; kind: TxKind; status: "pending" | "confirmed" | "failed"; error: string | null; at: number };
+export type ActivityView = { at: number; actor: string | null; message: string; ref: string | null };
+
+export type FundArgs = {
+  fundingId: `0x${string}`;
+  termsHash: `0x${string}`;
+  developer: `0x${string}`;
+  reviewer: `0x${string}`;
+  total: string;
+  reviewerBps: number;
+  expiresAt: number;
+  version: number;
+};
+
+export type BountyView = {
+  id: string;
+  fundingId: string;
+  status: "draft" | "cancelled" | "funded";
+  phase: Phase;
+  title: string;
+  acceptanceCriteria: string;
+  repo: { id: number; fullName: string; url: string };
+  issue: { number: number; title: string; url: string };
+  baseBranch: string;
+  maintainer: { githubId: number; login: string; address: string | null };
+  developer: ShareView;
+  reviewer: ShareView;
+  totalUnits: string;
+  reviewerBps: number;
+  expiresAt: number;
+  version: number;
+  termsHash: string;
+  onchainTermsHash: string | null;
+  totals: { funded: string; paid: string; locked: string; refunded: string };
+  pr: PullView | null;
+  reviews: ReviewView[];
+  txs: TxView[];
+  activity: ActivityView[];
+  fundingTx: string | null;
+  refundTx: string | null;
+  nextAction: { text: string; actor: Role | "anyone" | null };
+  viewer: { roles: Role[]; login: string | null; wallet: string | null };
+  sync: { githubAt: number | null; githubError: string | null; chainOk: boolean; chainError: string | null; at: number };
+  createdAt: number;
+};
+
+export type BountySummary = {
+  id: string;
+  title: string;
+  repo: string;
+  issueNo: number;
+  totalUnits: string;
+  developer: { login: string; amount: string; share: ShareStatus };
+  reviewer: { login: string; amount: string; share: ShareStatus };
+  phase: Phase;
+  nextAction: string;
+  expiresAt: number;
+  roles: Role[];
+  needs: ("review" | "revision" | "approval")[];
+};

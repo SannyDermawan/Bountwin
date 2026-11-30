@@ -1,0 +1,109 @@
+"use client";
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  UserRejectedRequestError,
+  createPublicClient,
+  createWalletClient,
+  custom,
+  http,
+  type Address,
+  type WalletClient,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { addChainParams, chain, viemChain } from "../chain";
+import type { Role } from "../types";
+
+type Eip1193 = {
+  request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
+  on?(event: string, fn: (...a: unknown[]) => void): void;
+  removeListener?(event: string, fn: (...a: unknown[]) => void): void;
+};
+
+export const getInjected = (): Eip1193 | null =>
+  typeof window !== "undefined" ? ((window as unknown as { ethereum?: Eip1193 }).ethereum ?? null) : null;
+
+export const publicClient = createPublicClient({ chain: viemChain, transport: http(chain.rpc) });
+
+// Well-known Anvil test keys (accounts 1-3). Only usable against the local chain.
+const DEMO_KEYS: Record<Role, `0x${string}`> = {
+  maintainer: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+  developer: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+  reviewer: "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
+};
+export const demoWalletsEnabled = chain.key === "local" && process.env.NEXT_PUBLIC_DEMO_WALLETS === "1";
+export const demoAddress = (r: Role) => privateKeyToAccount(DEMO_KEYS[r]).address;
+
+export type Wallet = { kind: "injected" | "demo"; address: Address; client: WalletClient };
+
+export function demoWallet(role: Role): Wallet {
+  if (!demoWalletsEnabled) throw new Error("Demo wallets only exist on the local chain");
+  const account = privateKeyToAccount(DEMO_KEYS[role]);
+  return { kind: "demo", address: account.address, client: createWalletClient({ account, chain: viemChain, transport: http(chain.rpc) }) };
+}
+
+export async function connectInjected(): Promise<Wallet> {
+  const eth = getInjected();
+  if (!eth) throw new WalletError("No browser wallet found. Install MetaMask to continue.", "missing");
+  const [address] = (await eth.request({ method: "eth_requestAccounts" }).catch((e) => {
+    throw friendly(e);
+  })) as Address[];
+  return { kind: "injected", address, client: createWalletClient({ account: address, chain: viemChain, transport: custom(eth) }) };
+}
+
+export async function currentChainId(w: Wallet): Promise<number> {
+  if (w.kind === "demo") return chain.id;
+  return Number(await getInjected()!.request({ method: "eth_chainId" }));
+}
+
+/** Switch to QDay Aevum, adding it first when the wallet does not know it. */
+export async function ensureChain(w: Wallet) {
+  if (w.kind === "demo") return;
+  const eth = getInjected()!;
+  if ((await currentChainId(w)) === chain.id) return;
+  try {
+    await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: addChainParams.chainId }] });
+  } catch (e) {
+    const code = (e as { code?: number }).code ?? (e as { data?: { originalError?: { code?: number } } }).data?.originalError?.code;
+    if (code === 4902 || code === -32603) {
+      await eth.request({ method: "wallet_addEthereumChain", params: [addChainParams] }).catch((err) => {
+        throw friendly(err);
+      });
+    } else throw friendly(e);
+  }
+}
+
+export class WalletError extends Error {
+  constructor(message: string, public code: "missing" | "rejected" | "chain" | "funds" | "revert" | "other" = "other") {
+    super(message);
+  }
+}
+
+const REVERTS: Record<string, string> = {
+  IdAlreadyUsed: "This bounty is already funded on-chain.",
+  ExpiryInPast: "The expiry has passed. Edit the draft with a later expiry.",
+  NotFunder: "Only the wallet that funded this bounty can release payouts.",
+  Expired: "The bounty has expired. Only a refund is possible now.",
+  NotExpired: "The bounty has not expired yet.",
+  ShareNotLocked: "That share was already paid or refunded. Refresh to see the latest state.",
+  NothingToRefund: "Nothing is left to refund. Refresh to see the latest state.",
+  TransferMismatch: "The token moved a different amount than expected.",
+  DuplicateRole: "The funder, developer and reviewer must be three different wallets.",
+  ZeroShare: "Both shares must be above zero.",
+};
+
+/** Turn wallet/RPC/contract errors into one plain sentence and a code the UI can act on. */
+export function friendly(e: unknown): WalletError {
+  if (e instanceof WalletError) return e;
+  const code = (e as { code?: number })?.code;
+  if (code === 4001 || (e instanceof BaseError && e.walk((x) => x instanceof UserRejectedRequestError)))
+    return new WalletError("You rejected the request in your wallet. Nothing was sent.", "rejected");
+  if (e instanceof BaseError) {
+    const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
+    const name = revert?.data?.errorName;
+    if (name) return new WalletError(REVERTS[name] ?? `The contract rejected the call (${name}).`, "revert");
+    if (/insufficient funds/i.test(e.message)) return new WalletError(`Not enough ${chain.native.symbol} for gas. Get some from the faucet, then refresh your balance.`, "funds");
+    return new WalletError(e.shortMessage || "The transaction failed.", "other");
+  }
+  return new WalletError(e instanceof Error ? e.message : "Wallet request failed", "other");
+}
