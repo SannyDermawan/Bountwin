@@ -2,10 +2,10 @@
 
 /* ---------- Tokens (PRD visual system) ---------- */
 @theme inline {
-  --color-bg: #111317;
-  --color-sunken: #0c0e11;
-  --color-panel: #1b1e24;
-  --color-raised: #23272f;
+  --color-bg: #07080a;
+  --color-sunken: #050506;
+  --color-panel: #101114;
+  --color-raised: #1a1b1f;
   --color-line: rgb(243 245 247 / 0.08);
   --color-line-strong: rgb(243 245 247 / 0.14);
   --color-text: #f3f5f7;
@@ -146,7 +146,7 @@ p { text-wrap: pretty; }
   /* Settlement receipt: perforated top and bottom edges */
   .receipt {
     --perf: 7px;
-    background: #16181d;
+    background: #0e0f12;
     -webkit-mask:
       radial-gradient(circle at 50% 0, transparent 3.5px, #000 4px) top / 14px var(--perf) repeat-x,
       radial-gradient(circle at 50% 100%, transparent 3.5px, #000 4px) bottom / 14px var(--perf) repeat-x,
@@ -203,7 +203,7 @@ p { text-wrap: pretty; }
     background: conic-gradient(from var(--sweep), transparent 0%, rgb(131 233 188 / 0.9) 12%, transparent 22%, transparent 100%), rgb(243 245 247 / 0.1);
     animation: border-sweep 3.2s linear infinite;
   }
-  .rc-announce > a { display: flex; align-items: center; gap: 0.5rem; height: 2rem; padding: 0 0.875rem; border-radius: 999px; background: #121418; font-size: 0.8125rem; color: var(--color-muted); }
+  .rc-announce > a { display: flex; align-items: center; gap: 0.5rem; height: 2rem; padding: 0 0.875rem; border-radius: 999px; background: #0a0b0d; font-size: 0.8125rem; color: var(--color-muted); }
   .rc-announce > a:hover { color: var(--color-text); }
 
   /* Window frame */
@@ -215,7 +215,7 @@ p { text-wrap: pretty; }
     box-shadow: 0 0 40px 20px rgb(255 255 255 / 0.03), inset 0 0.5px 0 rgb(255 255 255 / 0.3);
   }
   .rc-frame-inner {
-    border-radius: 12px; background: #0b0d10;
+    border-radius: 12px; background: #07080a;
     border: 0.8px solid rgb(255 255 255 / 0.08);
     box-shadow: 0 0 2px rgb(255 255 255 / 0.19), inset 0 0.5px 0 rgb(255 255 255 / 0.1);
     overflow: hidden;
@@ -224,7 +224,7 @@ p { text-wrap: pretty; }
   /* Keycap */
   .rc-key {
     position: relative; display: grid; place-items: center; border-radius: 11px; color: var(--color-text);
-    background: radial-gradient(75% 75% at 50% 91.9%, #16191e 0%, #0e1013 100%);
+    background: radial-gradient(75% 75% at 50% 91.9%, #121212 0%, #0d0d0d 100%);
     box-shadow: 0 1.5px 0.5px 2.5px rgb(0 0 0 / 0.4), 0 0 0.5px 1px #000, inset 0 2px 1px 1px rgb(0 0 0 / 0.25), inset 0 1px 1px 1px rgb(255 255 255 / 0.2);
     opacity: 0.2;
     transition: opacity 0.4s var(--ease-out-quint), box-shadow 0.2s var(--ease-out-quint), transform 0.2s var(--ease-out-quint);
@@ -241,7 +241,7 @@ p { text-wrap: pretty; }
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 30px 50px rgb(0 0 0 / 0.4), 0 4px 24px rgb(3 122 129 / 0.09), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   }
   .rc-bento {
-    border-radius: 16px; background: #13161a; border: 0.8px solid rgb(255 255 255 / 0.07);
+    border-radius: 16px; background: #0c0d10; border: 0.8px solid rgb(255 255 255 / 0.07);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
   }
   .rc-dock-btn {
@@ -261,3 +261,9 @@ p { text-wrap: pretty; }
 }
 .hide-scrollbar { scrollbar-width: none; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
+@keyframes breathe {
+  from { transform: translate3d(-0.6%, -1.2%, 0) scale(1); }
+  to { transform: translate3d(0.6%, 1.2%, 0) scale(1.035); }
+}
+@keyframes caret { 50% { opacity: 0; } }
+@keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }

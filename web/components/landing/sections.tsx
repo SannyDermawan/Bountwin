@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, FileSignature, GitBranch, GitCommitHorizontal,
   GitMerge, GitPullRequest, Hash, Lock, MessageSquareWarning, ShieldCheck, Undo2, UserRound, Wallet, X,
@@ -16,10 +16,31 @@ const KEYS: Key[][] = [
   [{ w: 2, title: "No admin.", body: "No withdrawal backdoor." }, { glyph: "⌥" }, { glyph: "↵" }, { glyph: "→" }],
 ];
 
+const TITLED = KEYS.flatMap((row, r) => row.map((k, i) => (k.title ? `${r}-${i}` : null))).filter(Boolean) as string[];
+
 function Keyboard() {
   const [pressed, setPressed] = useState<string | null>(null);
+  const [hover, setHover] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  // While on screen, "type" each guarantee key in turn; hovering hands control to the pointer.
+  useEffect(() => {
+    if (hover || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let i = 0;
+    let visible = false;
+    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
+    io.observe(ref.current!);
+    const id = setInterval(() => {
+      if (!visible) return;
+      setPressed(TITLED[i++ % TITLED.length]);
+      setTimeout(() => setPressed(null), 380);
+    }, 1400);
+    return () => {
+      clearInterval(id);
+      io.disconnect();
+    };
+  }, [hover]);
   return (
-    <div className="mx-auto grid w-full max-w-[600px] gap-2.5 sm:gap-3" aria-label="Contract guarantees" role="list">
+    <div ref={ref} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)} className="mx-auto grid w-full max-w-[600px] gap-2.5 sm:gap-3" aria-label="Contract guarantees" role="list">
       {KEYS.map((row, r) => (
         <div key={r} className="grid auto-rows-[64px] grid-cols-5 gap-2.5 sm:auto-rows-[104px] sm:gap-3">
           {row.map((k, i) => {
@@ -269,7 +290,7 @@ export function HowItWorks() {
       <div className="mt-14 grid gap-4 md:grid-cols-3">
         {STEPS.map((s, i) => (
           <article key={s.title} className="rc-bento flex flex-col p-2">
-            <div className="rc-frame-inner min-h-[13.5rem] bg-[#0d0f12]">{s.visual}</div>
+            <div className="rc-frame-inner min-h-[13.5rem] bg-[#050506]">{s.visual}</div>
             <div className="px-3 pb-3 pt-5">
               <h3 className="flex items-baseline gap-2 text-base font-medium text-text">
                 <span className="num text-sm text-faint">{i + 1}</span>
@@ -379,7 +400,7 @@ export function EdgeCases() {
 function Bento({ icon, title, body, children }: { icon: ReactNode; title: string; body: string; children: ReactNode }) {
   return (
     <article className="rc-bento flex flex-col gap-8 p-6 sm:p-7">
-      <div className="rounded-xl border border-white/[0.06] bg-[#0d0f12] p-5">{children}</div>
+      <div className="rounded-xl border border-white/[0.06] bg-[#050506] p-5">{children}</div>
       <div>
         <h3 className="flex items-center gap-2 text-[0.9375rem] font-medium text-text">
           <span className="text-muted" aria-hidden>{icon}</span>
