@@ -4,7 +4,7 @@ import { Stripes } from "./stripes";
 
 export function Hero() {
   return (
-    <section className="relative isolate -mt-[76px] flex flex-col items-center justify-center overflow-hidden px-4 pb-16 pt-28 text-center" style={{ minHeight: "max(640px, 100svh)" }}>
+    <section className="relative isolate -mt-[88px] flex flex-col items-center justify-center overflow-hidden px-4 pb-16 pt-28 text-center" style={{ minHeight: "max(640px, 100svh)" }}>
       <Stripes className="-z-10" />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-56 bg-gradient-to-b from-transparent to-bg" />
       <div className="rc-fade-up max-w-3xl">

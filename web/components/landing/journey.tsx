@@ -5,6 +5,7 @@ import {
   Check, Clock3, Copy, FilePlus2, GitMerge, Lock, LogIn, MessageSquareCheck, ShieldCheck, Undo2, Users, Vault, Wallet,
 } from "lucide-react";
 import { Avatar, Github, cx } from "../ui";
+import { Stripes } from "./stripes";
 
 /* =====================================================================================
    Scroll-driven product walkthrough: chapters on the left, a sticky app window on the
@@ -646,22 +647,57 @@ const CHAPTERS = [
 function Stage({ i, playing }: { i: number; playing: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const C = CHAPTERS[i];
+  // A laptop: aluminium lid and bezel, a glass screen with a wallpaper "desktop",
+  // the app window floating on it, a diagonal reflection over everything, and the base.
   return (
-    <div className="rc-frame-outer">
-      <div className="overflow-hidden rounded-xl border-[0.8px] border-white/[0.08] bg-[#0b0c0e] shadow-[0_0_2px_rgb(255_255_255/0.19),inset_0_0.5px_0_rgb(255_255_255/0.1)]">
-        <div className="flex h-10 items-center gap-1.5 border-b border-white/[0.07] px-3.5">
-          <i className="size-2.5 rounded-full bg-white/15" />
-          <i className="size-2.5 rounded-full bg-white/15" />
-          <i className="size-2.5 rounded-full bg-white/15" />
-          <span className="mx-auto truncate rounded-md bg-white/[0.05] px-3 py-1 font-mono text-[0.7rem] text-white/50">bountwin · {C.url}</span>
+    <div className="relative px-[2%]">
+      <div
+        className="relative rounded-[22px] p-[9px] sm:p-[11px]"
+        style={{
+          background: "linear-gradient(180deg, #2b2d32 0%, #17181b 55%, #101113 100%)",
+          boxShadow: "0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 -1px 0 rgb(0 0 0 / 0.6), 0 50px 90px -30px rgb(0 0 0 / 0.9), 0 0 80px -10px rgb(131 233 188 / 0.08)",
+        }}
+      >
+        <span aria-hidden className="absolute left-1/2 top-[3px] size-[5px] -translate-x-1/2 rounded-full bg-[#050506] ring-1 ring-white/10 sm:top-[4px]" />
+        <div className="relative isolate overflow-hidden rounded-[12px] bg-black" style={{ boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.9)" }}>
+          {/* desktop wallpaper */}
+          <Stripes className="opacity-70" intensity={0.75} parallax={false} />
+          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_50%_10%,rgb(0_0_0/0.15),rgb(0_0_0/0.7))]" />
+
+          {/* app window */}
+          <div className="relative p-3 sm:p-6">
+            <div className="overflow-hidden rounded-xl border-[0.8px] border-white/[0.12] bg-[rgb(12_13_15/0.86)] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.85),inset_0_1px_0_rgb(255_255_255/0.08)] backdrop-blur-xl [-webkit-font-smoothing:antialiased]">
+              <div className="flex h-10 items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.02] px-3.5">
+                <i className="size-2.5 rounded-full bg-[#ff5f57]/80" />
+                <i className="size-2.5 rounded-full bg-[#febc2e]/80" />
+                <i className="size-2.5 rounded-full bg-[#28c840]/80" />
+                <span className="mx-auto truncate rounded-md bg-white/[0.06] px-3 py-1 font-mono text-[0.7rem] text-white/55">bountwin · {C.url}</span>
+              </div>
+              <div ref={stage} className="relative min-h-[440px]">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div key={i} initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} transition={{ duration: 0.35, ease: EASE }}>
+                    <C.Scene playing={playing} stage={stage} />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
+          </div>
+
+          {/* glass: diagonal reflection, edge light and vignette */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 z-40"
+            style={{
+              background:
+                "linear-gradient(118deg, rgb(255 255 255 / 0.11) 0%, rgb(255 255 255 / 0.045) 18%, rgb(255 255 255 / 0) 34%, rgb(255 255 255 / 0) 62%, rgb(255 255 255 / 0.03) 78%, rgb(255 255 255 / 0) 100%)",
+              boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 0 60px rgb(0 0 0 / 0.45)",
+            }}
+          />
         </div>
-        <div ref={stage} className="relative min-h-[460px]">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={i} initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} transition={{ duration: 0.35, ease: EASE }}>
-              <C.Scene playing={playing} stage={stage} />
-            </motion.div>
-          </AnimatePresence>
-        </div>
+      </div>
+      {/* base and hinge */}
+      <div aria-hidden className="relative -mx-[2%] h-3.5 rounded-b-[16px] sm:h-[18px]" style={{ background: "linear-gradient(180deg, #4a4c52 0%, #2a2b2f 45%, #141517 100%)", boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25), 0 24px 40px -12px rgb(0 0 0 / 0.9)" }}>
+        <span className="absolute left-1/2 top-0 h-1.5 w-[18%] -translate-x-1/2 rounded-b-lg bg-[#1a1b1e] shadow-[inset_0_1px_2px_rgb(0_0_0/0.8)]" />
       </div>
     </div>
   );

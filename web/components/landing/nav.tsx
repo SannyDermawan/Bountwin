@@ -1,43 +1,60 @@
+"use client";
 import Link from "next/link";
-import { Logo } from "../ui";
+import { useEffect, useState } from "react";
+import { ArrowRight, CircleHelp, LayoutGrid, ShieldCheck, Workflow } from "lucide-react";
+import { Logo, cx } from "../ui";
 
 const LINKS = [
-  ["#demo", "How it works"],
-  ["#checks", "Checks"],
-  ["#faq", "FAQ"],
+  { href: "#demo", label: "How it works", icon: Workflow },
+  { href: "#checks", label: "Checks", icon: ShieldCheck },
+  { href: "/app", label: "Bounties", icon: LayoutGrid },
+  { href: "#faq", label: "FAQ", icon: CircleHelp },
 ] as const;
 
-/** Floating glass bar (Raycast pattern): it sits over scrolling content, so the blur has a job. */
+/** Transparent over the hero; after scrolling it condenses into a floating glass capsule. */
 export function SiteNav() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 24);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
       <nav
         aria-label="Main"
-        className="relative mx-auto flex h-[60px] max-w-[976px] items-center justify-between rounded-2xl border-[0.8px] border-white/[0.06] px-3 backdrop-blur-[5px] sm:px-5"
-        style={{
-          backgroundImage: "linear-gradient(137deg, rgb(17 18 20 / 0.75) 4.87%, rgb(12 13 15 / 0.9) 75.88%)",
-          boxShadow: "inset 0 1px 1px rgb(255 255 255 / 0.15)",
-        }}
+        className={cx(
+          "relative mx-auto flex items-center justify-between rounded-full border transition-[max-width,height,background-color,border-color,box-shadow,padding] duration-500 ease-[var(--ease-out-quint)]",
+          scrolled
+            ? "h-[60px] max-w-[1080px] border-white/[0.13] bg-[rgb(18_19_24/0.78)] pl-5 pr-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-18px_rgb(0_0_0/0.8)] backdrop-blur-xl"
+            : "h-[72px] max-w-[1600px] border-transparent bg-transparent px-3 sm:px-8",
+        )}
       >
-        <Link href="/" className="rounded-md px-1 py-1" aria-label="Bountwin home">
-          <Logo className="text-[0.9375rem]" />
+        <Link href="/" className="rounded-md py-1" aria-label="Bountwin home">
+          <Logo className="text-[1.0625rem]" />
         </Link>
-        <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 md:flex">
-          {LINKS.map(([href, label]) => (
-            <a key={href} href={href} className="rounded-md px-2 py-3 text-sm font-medium text-[#9c9c9d] transition-colors duration-200 hover:text-white">
+        <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 lg:flex">
+          {LINKS.map(({ href, label, icon: Icon }) => (
+            <a key={href} href={href} className="group inline-flex items-center gap-2 rounded-full px-4 py-2 text-[0.9375rem] text-white/70 transition-colors duration-200 hover:bg-white/[0.05] hover:text-white">
+              <Icon size={15} aria-hidden className="text-white/45 transition-colors group-hover:text-mint" />
               {label}
             </a>
           ))}
         </div>
-        <div className="flex items-center gap-1 sm:gap-2">
-          <a href="#faq" className="rounded-md px-2 py-3 text-sm font-medium text-[#9c9c9d] transition-colors duration-200 hover:text-white md:hidden">
+        <div className="flex items-center gap-2">
+          <a href="#faq" className="rounded-full px-3 py-2 text-sm text-white/70 hover:text-white lg:hidden">
             FAQ
           </a>
-          <Link href="/app" className="hidden rounded-md px-2 py-3 text-sm font-medium text-[#9c9c9d] transition-colors duration-200 hover:text-white sm:inline">
-            Explore
-          </Link>
-          <Link href="/app" className="btn btn-light h-9 px-3">
+          <Link
+            href="/app"
+            className="group inline-flex h-11 items-center gap-3 rounded-full bg-white pl-5 pr-1.5 text-[0.9375rem] font-medium text-[#0b0c0e] shadow-[0_0_0_1px_rgb(255_255_255/0.2),0_8px_24px_-8px_rgb(255_255_255/0.25)] transition-transform duration-200 active:scale-[0.97]"
+          >
             Open app
+            <span className="grid size-8 place-items-center rounded-full bg-[#0b0c0e] text-white transition-transform duration-300 ease-[var(--ease-out-quint)] group-hover:translate-x-0.5">
+              <ArrowRight size={15} aria-hidden />
+            </span>
           </Link>
         </div>
       </nav>

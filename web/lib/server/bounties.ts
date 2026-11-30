@@ -3,7 +3,7 @@ import { getAddress, isAddress, type Hex } from "viem";
 import { chain, type ShareStatus, type TxKind } from "../chain";
 import { formatAmount, parseAmount, parsePercent, splitAmount } from "../money";
 import { fundingIdFor, hashJson, termsHash, type TermsInput } from "../terms";
-import type { ActivityView, BountySummary, BountyView, FundArgs, Phase, Role, ShareView, Tone } from "../types";
+import type { ActivityView, BountySummary, BountyView, FundArgs, Phase, Role, ShareView } from "../types";
 import { all, logActivity, now, one, run, tx } from "./db";
 import { GitHubError, getIssue, getPull, getRepo, getUserByLogin, listReviews, referencesIssue, type GhPull } from "./github";
 import { chainNow, eventsFor, indexEscrow, readOnchain, reconcileTxs, type ChainEventRow, type OnchainBounty } from "./indexer";
@@ -495,7 +495,10 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
 
   if (opts.sync !== false && b.status !== "cancelled") {
     const [idx] = await Promise.all([indexEscrow(), syncGithub(b, viewer?.access_token)]);
-    if (!idx.ok) ((chainOk = false), (chainError = idx.error));
+    if (!idx.ok) {
+      chainOk = false;
+      chainError = idx.error;
+    }
     try {
       await reconcileTxs(id);
       oc = await onchainFor(b);

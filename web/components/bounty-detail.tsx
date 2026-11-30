@@ -9,7 +9,7 @@ import type { Hash } from "viem";
 import { chain, erc20Abi, escrowAbi, explorerTx, shortHex } from "@/lib/chain";
 import { ApiError, api } from "@/lib/client/api";
 import { useTx, type TxState } from "@/lib/client/use-tx";
-import { friendly, publicClient } from "@/lib/client/wallet";
+import { publicClient } from "@/lib/client/wallet";
 import { formatAmount } from "@/lib/money";
 import type { BountyView, FundArgs, Role, ShareView } from "@/lib/types";
 import { WalletGate } from "./app-shell";
@@ -44,8 +44,7 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
 
   const tx = useTx(v.id, refresh);
   const roles = v.viewer.roles;
-  const remaining = BigInt(v.totals.locked);
-  const expiringSoon = v.phase === "active" && v.expiresAt - Date.now() / 1000 < 86400 * 2;
+  const expiringSoon = v.phase === "active" && v.expiresAt - v.sync.at < 86400 * 2;
 
   return (
     <div className="grid gap-8">
@@ -583,6 +582,10 @@ function AttachReview({ v, call, busy }: { v: BountyView; call: (fn: () => Promi
 }
 
 /* ---------------------------------------------------------------------- local fixture GitHub */
+function FxBtn({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return <button className="btn btn-secondary btn-sm" onClick={onClick}>{children}</button>;
+}
+
 function FixturePanel({ v, refresh }: { v: BountyView; refresh: () => Promise<void> }) {
   const [msg, setMsg] = useState<string | null>(null);
   const act = async (body: Record<string, unknown>, label: string) => {
@@ -594,9 +597,6 @@ function FixturePanel({ v, refresh }: { v: BountyView; refresh: () => Promise<vo
       setMsg((e as Error).message);
     }
   };
-  const B = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-    <button className="btn btn-secondary btn-sm" onClick={onClick}>{children}</button>
-  );
   return (
     <section className="rounded-2xl border border-dashed border-blue/30 bg-blue/[0.03] p-5" aria-label="Simulated GitHub">
       <h2 className="flex items-center gap-2 text-sm font-medium text-blue">
@@ -604,13 +604,13 @@ function FixturePanel({ v, refresh }: { v: BountyView; refresh: () => Promise<vo
       </h2>
       <p className="mt-1 text-[0.8125rem] text-muted">These buttons stand in for what people do on github.com. Bountwin still verifies everything through its normal sync.</p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <B onClick={() => act({ action: "openPull" }, "Opened")}>Open PR as @{v.developer.login}</B>
-        <B onClick={() => act({ action: "openPull", wrongBranch: true }, "Opened (wrong branch)")}>Open PR to wrong branch</B>
-        <B onClick={() => act({ action: "review", outcome: "CHANGES_REQUESTED" }, "Review submitted")}>Review: request changes</B>
-        <B onClick={() => act({ action: "review", outcome: "APPROVED" }, "Review submitted")}>Review: approve</B>
-        <B onClick={() => act({ action: "pushCommit" }, "New commit pushed")}>Push a commit</B>
-        <B onClick={() => act({ action: "dismissReview" }, "Review dismissed")}>Dismiss review</B>
-        <B onClick={() => act({ action: "merge" }, "Merged")}>Merge PR</B>
+        <FxBtn onClick={() => act({ action: "openPull" }, "Opened")}>Open PR as @{v.developer.login}</FxBtn>
+        <FxBtn onClick={() => act({ action: "openPull", wrongBranch: true }, "Opened (wrong branch)")}>Open PR to wrong branch</FxBtn>
+        <FxBtn onClick={() => act({ action: "review", outcome: "CHANGES_REQUESTED" }, "Review submitted")}>Review: request changes</FxBtn>
+        <FxBtn onClick={() => act({ action: "review", outcome: "APPROVED" }, "Review submitted")}>Review: approve</FxBtn>
+        <FxBtn onClick={() => act({ action: "pushCommit" }, "New commit pushed")}>Push a commit</FxBtn>
+        <FxBtn onClick={() => act({ action: "dismissReview" }, "Review dismissed")}>Dismiss review</FxBtn>
+        <FxBtn onClick={() => act({ action: "merge" }, "Merged")}>Merge PR</FxBtn>
       </div>
       {msg && <p className="animate-slide-up-fade mt-3 font-mono text-xs text-text" role="status">{msg}</p>}
     </section>
