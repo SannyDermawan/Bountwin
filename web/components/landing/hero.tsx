@@ -4,7 +4,7 @@ import { Stripes } from "./stripes";
 
 export function Hero() {
   return (
-    <section className="relative isolate -mt-[76px] flex min-h-[860px] flex-col items-center justify-center overflow-hidden px-4 pb-24 pt-40 text-center sm:min-h-[968px]">
+    <section className="relative isolate -mt-[76px] flex flex-col items-center justify-center overflow-hidden px-4 pb-16 pt-28 text-center" style={{ minHeight: "max(640px, 100svh)" }}>
       <Stripes className="-z-10" />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-56 bg-gradient-to-b from-transparent to-bg" />
       <div className="rc-fade-up max-w-3xl">
@@ -17,7 +17,7 @@ export function Hero() {
           Fund a GitHub issue once and split it in two. An accepted review pays the reviewer; a merged, confirmed fix pays the developer.
         </p>
       </div>
-      <div className="rc-fade-up-later mt-16 flex flex-col items-center gap-3">
+      <div className="rc-fade-up-later mt-10 flex flex-col items-center gap-3">
         <div className="flex flex-wrap justify-center gap-3">
           <Link href="/app" className="btn btn-light h-9 px-3.5">
             <Wallet size={15} aria-hidden /> Explore bounties
@@ -28,7 +28,7 @@ export function Hero() {
         </div>
         <p className="font-mono text-xs text-white/60 mix-blend-plus-lighter">QDay Aevum testnet · tUSD8 · Chain 44005</p>
       </div>
-      <div className="rc-fade-up-later rc-announce mt-10">
+      <div className="rc-fade-up-later rc-announce mt-8">
         <a href="https://dorahacks.io/hackathon/qday/detail" target="_blank" rel="noreferrer">
           <span className="size-1.5 rounded-full bg-mint" aria-hidden />
           Built for Aevum Builder Challenge #1

@@ -182,10 +182,12 @@ export const db: DatabaseSync = g.__bwdb ?? (g.__bwdb = open());
 export const now = () => Math.floor(Date.now() / 1000);
 
 type Row = Record<string, unknown>;
+// node:sqlite rows have a null prototype; React and JSON helpers expect plain objects.
+const plain = (r: unknown) => (r ? { ...(r as object) } : undefined);
 export const one = <T = Row>(sql: string, ...args: (string | number | bigint | null)[]) =>
-  db.prepare(sql).get(...args) as T | undefined;
+  plain(db.prepare(sql).get(...args)) as T | undefined;
 export const all = <T = Row>(sql: string, ...args: (string | number | bigint | null)[]) =>
-  db.prepare(sql).all(...args) as T[];
+  db.prepare(sql).all(...args).map(plain) as T[];
 export const run = (sql: string, ...args: (string | number | bigint | null)[]) => db.prepare(sql).run(...args);
 
 export function tx<T>(fn: () => T): T {

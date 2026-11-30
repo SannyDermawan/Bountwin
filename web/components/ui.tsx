@@ -70,11 +70,11 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
       type="button"
       className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted transition-colors hover:bg-[rgb(243_245_247/0.06)] hover:text-text"
       onClick={async () => {
-        await navigator.clipboard?.writeText(value).catch(() => {});
+        await navigator.clipboard?.writeText(value.startsWith("/") ? location.origin + value : value).catch(() => {});
         setDone(true);
         setTimeout(() => setDone(false), 1400);
       }}
-      aria-label={`${label} ${value}`}
+      aria-label={label ? (value.startsWith("/") ? label : `${label} ${value}`) : `Copy ${value}`}
     >
       {done ? <Check size={13} className="animate-icon-success text-mint" aria-hidden /> : <Copy size={13} aria-hidden />}
       <span>{done ? "Copied" : label}</span>

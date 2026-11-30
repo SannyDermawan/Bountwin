@@ -447,7 +447,7 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
           <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => confirm("Cancel this draft? Nothing has been funded.") && call(() => api(`/api/bounties/${v.id}`, { method: "DELETE" }))}>
             Cancel draft
           </button>
-          <CopyButton value={typeof window !== "undefined" ? window.location.href : ""} label="Copy link" />
+          <CopyButton value={`/app/bounties/${v.id}`} label="Copy link" />
         </div>
       </ActionBox>,
     );
