@@ -1,92 +1,220 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import {
-  Check, Clock3, Copy, FilePlus2, GitMerge, Lock, LogIn, MessageSquareCheck, ShieldCheck, Undo2, Users, Vault, Wallet,
-} from "lucide-react";
-import { Avatar, Github, cx } from "../ui";
-import { Stripes } from "./stripes";
+import { Check, Clock3, FilePlus2, GitMerge, LogIn, MessageSquareCheck, Users, Vault, Wallet } from "lucide-react";
+import { Avatar, cx } from "../ui";
 
 /* =====================================================================================
-   Scroll-driven product walkthrough: chapters on the left, a sticky app window on the
-   right where a scripted cursor uses Bountwin from sign-in to a settled bounty.
+   Scroll-driven walkthrough. Left: chapter copy. Right: one sticky app window behind a
+   glass front layer, where a scripted cursor completes each chapter's tasks in order.
    ===================================================================================== */
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type Base = { cursor: string | null; press: boolean };
-type Beat<S> = [number, Partial<S>];
+type Task = {
+  title: string;
+  desc: string;
+  action: string;
+  result: string;
+  tx?: string; // shows Pending with this hash before the confirmation
+  sheet?: { title: string; lines: [string, string][] };
+  detail?: [string, string][];
+};
+type Side = { who: string; wallet: string; total: number; paid: number; locked: number; refunded: number };
+type Chapter = {
+  tab: string;
+  icon: ReactNode;
+  who: string;
+  url: string;
+  title: string;
+  body: string;
+  doing: string;
+  chain: string;
+  tasks: Task[];
+  check: string;
+  side: (done: number) => Side;
+};
 
-const click = <S extends Base>(key: string, t: number): Beat<S>[] => [
-  [t, { cursor: key, press: false } as Partial<S>],
-  [t + 800, { press: true } as Partial<S>],
-  [t + 1000, { press: false } as Partial<S>],
+const MAYA = { who: "maya-maintainer", wallet: "0x7099…79C8" };
+const ZERO = { total: 0, paid: 0, locked: 0, refunded: 0 };
+const DRAFT = { total: 100, paid: 0, locked: 0, refunded: 0 };
+
+const CHAPTERS: Chapter[] = [
+  {
+    tab: "Sign in", icon: <LogIn size={14} />, who: "Maintainer", url: "/app",
+    title: "Sign in, then prove your wallet",
+    body: "GitHub identifies you. One signature ties your wallet to that account, on the right network.",
+    doing: "Sign in with GitHub, connect MetaMask, switch to QDay Aevum and sign a one-time message.",
+    chain: "Nothing yet. The signature proves control and moves no funds.",
+    tasks: [
+      { title: "Sign in with GitHub", desc: "Server-side OAuth with an HttpOnly session.", action: "Sign in with GitHub", result: "Signed in as @maya-maintainer" },
+      { title: "Connect a wallet", desc: "MetaMask or any EVM wallet.", action: "Connect wallet", result: "0x7099…79C8 connected" },
+      { title: "Switch network", desc: "Bountwin runs on QDay Aevum, chain 44005.", action: "Switch to QDay Aevum", result: "On QDay Aevum · 44005" },
+      {
+        title: "Prove the wallet is yours", desc: "Domain, chain, single-use nonce and expiry.", action: "Sign to verify", result: "Wallet linked to @maya-maintainer",
+        sheet: { title: "Signature request", lines: [["Statement", "Link wallet to @maya…"], ["Chain ID", "44005"], ["Nonce", "k3Fq9aZ2"]] },
+      },
+    ],
+    check: "Identity and wallet verified on the server.",
+    side: (d) => ({ ...ZERO, who: d >= 1 ? MAYA.who : "visitor", wallet: d >= 2 ? MAYA.wallet : "—" }),
+  },
+  {
+    tab: "Create", icon: <FilePlus2 size={14} />, who: "Maintainer", url: "/app/bounties/new",
+    title: "Turn an issue into a bounty",
+    body: "Pick a public repo you maintain, the issue, the two people and the split. The default is 80/20.",
+    doing: "Choose ledger-kit #42, name @andi-dev and @budi-review with their wallets, set 100 tUSD8.",
+    chain: "Still nothing. A draft costs nothing and can be edited or cancelled.",
+    tasks: [
+      { title: "Pick the issue", desc: "A public repository you administer, an open issue.", action: "Choose ledger-kit #42", result: "ledger-kit #42 · base branch main" },
+      {
+        title: "Name the two people", desc: "GitHub accounts and their payout wallets.", action: "Add contributors", result: "Developer and reviewer set",
+        detail: [["developer", "@andi-dev · 0x3C44…93BC"], ["reviewer", "@budi-review · 0x90F7…b906"]],
+      },
+      { title: "Set the split", desc: "100 tUSD8 with the reviewer at 20%.", action: "Set 100 · 80/20", result: "Reviewer 20.00 · Developer 80.00" },
+      { title: "Save the draft", desc: "Terms v1, hashed on the server.", action: "Save draft", result: "Draft saved · terms v1 · 0xfd86…6524" },
+    ],
+    check: "Draft created. Nothing is charged yet.",
+    side: (d) => ({ ...MAYA, ...(d >= 3 ? DRAFT : ZERO) }),
+  },
+  {
+    tab: "Accept", icon: <Users size={14} />, who: "Developer + reviewer", url: "/app/bounties/bwypampbww",
+    title: "Both contributors agree first",
+    body: "Each contributor signs in, proves the named wallet and accepts the exact terms version.",
+    doing: "Andi accepts terms v1, then Budi does. Any edit to the draft would reset both.",
+    chain: "The terms hash both accepted is the one the escrow will store.",
+    tasks: [
+      { title: "Andi accepts as developer", desc: "Signed in as @andi-dev with 0x3C44…93BC.", action: "Accept terms v1", result: "Accepted by @andi-dev" },
+      { title: "Budi accepts as reviewer", desc: "Signed in as @budi-review with 0x90F7…b906.", action: "Accept terms v1", result: "Accepted by @budi-review" },
+    ],
+    check: "Both accepted the same terms hash. Ready to fund.",
+    side: (d) => ({ ...DRAFT, who: d >= 1 ? "budi-review" : "andi-dev", wallet: d >= 1 ? "0x90F7…b906" : "0x3C44…93BC" }),
+  },
+  {
+    tab: "Fund", icon: <Vault size={14} />, who: "Maintainer", url: "/app/bounties/bwypampbww",
+    title: "Lock 100 tUSD8 in escrow",
+    body: "Approve the allowance, then fund. Nothing shows as funded before the receipt confirms.",
+    doing: "Two wallet confirmations: approve, then fund with the agreed terms hash.",
+    chain: "fund() stores both recipients, both amounts and the expiry. Terms are now fixed.",
+    tasks: [
+      {
+        title: "Approve the allowance", desc: "Let the escrow pull exactly 100 tUSD8.", action: "Approve 100.00 tUSD8", result: "Allowance confirmed", tx: "0x41c2…a9e0",
+        sheet: { title: "Approve tUSD8", lines: [["Spender", "Escrow 0x5FC8…5707"], ["Amount", "100.00 tUSD8"]] },
+      },
+      {
+        title: "Fund the escrow", desc: "fund() with the agreed terms hash and expiry.", action: "Fund escrow", result: "Funded · receipt confirmed", tx: "0xe172…d744",
+        sheet: { title: "fund(…)", lines: [["Total", "100.00 tUSD8"], ["Split", "80 / 20"], ["Terms", "0xfd86…6524"]] },
+        detail: [["tx", "0xe172…d744"], ["locked", "100.00 tUSD8"], ["expires", "2026-12-14 14:19 UTC"]],
+      },
+    ],
+    check: "Escrow holds 100.00. Terms are fixed.",
+    side: (d) => ({ ...MAYA, total: 100, paid: 0, locked: d >= 2 ? 100 : 0, refunded: 0 }),
+  },
+  {
+    tab: "Review", icon: <MessageSquareCheck size={14} />, who: "Reviewer, then maintainer", url: "/app/bounties/bwypampbww",
+    title: "A useful review gets paid",
+    body: "Budi asks for changes and records how he tested. That work is paid even though the code is not done.",
+    doing: "Budi attaches his GitHub review. Maya accepts it and signs the release.",
+    chain: "releaseReview() pays 20 to Budi. The developer's 80 stays locked.",
+    tasks: [
+      {
+        title: "Budi attaches his review", desc: "Request changes on commit 3f9c2a1.", action: "Attach review", result: "Changes requested · evidence 0xc93e…41af",
+        detail: [["steps", "JPY · 3 × ¥333 · export CSV"], ["actual", "UI ¥999 · CSV ¥1,000"], ["expected", "Both ¥999"]],
+      },
+      {
+        title: "Maya accepts the review", desc: "Fresh GitHub check, then her wallet signs.", action: "Accept and pay 20.00", result: "Paid 20.00 to @budi-review", tx: "0xd6f9…d818",
+        sheet: { title: "releaseReview(…)", lines: [["To", "@budi-review"], ["Amount", "20.00 tUSD8"], ["Evidence", "0xc93e…41af"]] },
+      },
+    ],
+    check: "Reviewer paid. The developer's 80 stays locked.",
+    side: (d) => ({ who: d >= 1 ? MAYA.who : "budi-review", wallet: d >= 1 ? MAYA.wallet : "0x90F7…b906", total: 100, paid: d >= 2 ? 20 : 0, locked: d >= 2 ? 80 : 100, refunded: 0 }),
+  },
+  {
+    tab: "Settle", icon: <GitMerge size={14} />, who: "Maintainer", url: "/app/bounties/bwypampbww",
+    title: "Merge, release, share the proof",
+    body: "When GitHub confirms the merge, the maintainer releases the developer share. The page stays public.",
+    doing: "PR #57 merges on GitHub. Maya releases 80 to Andi and copies the proof link.",
+    chain: "releaseDeveloper() pays 80. Funded 100 = paid 100 + locked 0 + refunded 0.",
+    tasks: [
+      { title: "GitHub reports the merge", desc: "PR #57 into main, author and issue link match.", action: "Refresh from GitHub", result: "PR #57 merged · a41d07e" },
+      {
+        title: "Release the developer payout", desc: "The merge alone never moves money.", action: "Release 80.00", result: "Paid 80.00 to @andi-dev", tx: "0x228c…fbbb",
+        sheet: { title: "releaseDeveloper(…)", lines: [["To", "@andi-dev"], ["Amount", "80.00 tUSD8"], ["Merge", "a41d07e"]] },
+      },
+      { title: "Share the proof", desc: "A public, read-only bounty page.", action: "Copy proof link", result: "Copied /app/bounties/bwypampbww" },
+    ],
+    check: "Settled. Funded 100 = paid 100 + locked 0 + refunded 0.",
+    side: (d) => ({ ...MAYA, total: 100, paid: d >= 2 ? 100 : 20, locked: d >= 2 ? 0 : 80, refunded: 0 }),
+  },
 ];
 
-/** Plays timed state patches while `playing`; loops; reduced motion jumps to the final frame. */
-function useTimeline<S extends Base>(initial: S, beats: Beat<S>[], playing: boolean, loopMs: number) {
-  const [s, setS] = useState(initial);
+/* ------------------------------------------------------------------ timeline */
+type S = { cursor: string | null; press: boolean; done: number; pending: number; sheet: number; check: boolean };
+const INIT: S = { cursor: null, press: false, done: 0, pending: -1, sheet: -1, check: false };
+
+function beatsFor(tasks: Task[]): { beats: [number, Partial<S>][]; end: number } {
+  const beats: [number, Partial<S>][] = [];
+  let t = 600;
+  tasks.forEach((task, k) => {
+    beats.push([t, { cursor: `btn-${k}`, press: false }], [t + 800, { press: true }], [t + 1000, { press: false }]);
+    t += 1000;
+    if (task.sheet) {
+      beats.push([t + 100, { sheet: k }], [t + 500, { cursor: "sheet-ok" }], [t + 1300, { press: true }], [t + 1500, { press: false, sheet: -1 }]);
+      t += 1500;
+    }
+    if (task.tx) {
+      beats.push([t + 100, { pending: k, cursor: null }], [t + 1400, { pending: -1, done: k + 1 }]);
+      t += 1400;
+    } else {
+      beats.push([t + 250, { done: k + 1 }]);
+      t += 250;
+    }
+    t += 650;
+  });
+  beats.push([t, { cursor: null, check: true }]);
+  return { beats, end: t + 3200 };
+}
+
+function useScript(tasks: Task[], playing: boolean) {
+  const [s, setS] = useState(INIT);
   useEffect(() => {
     if (!playing) return;
-    if (reducedMotion()) {
-      setS(beats.reduce((acc, [, p]) => ({ ...acc, ...p }), { ...initial, cursor: null }));
-      return;
-    }
+    if (reducedMotion()) return setS({ ...INIT, done: tasks.length, check: true });
+    const { beats, end } = beatsFor(tasks);
     const timers: ReturnType<typeof setTimeout>[] = [];
     const run = () => {
-      setS(initial);
-      for (const [t, p] of beats) timers.push(setTimeout(() => setS((x) => ({ ...x, ...p })), t));
-      timers.push(setTimeout(run, loopMs));
+      setS(INIT);
+      for (const [at, p] of beats) timers.push(setTimeout(() => setS((x) => ({ ...x, ...p })), at));
+      timers.push(setTimeout(run, end));
     };
     run();
     return () => timers.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing]);
+  }, [tasks, playing]);
   return s;
 }
 
-/* ------------------------------------------------------------------ cursor + targets */
+/* ------------------------------------------------------------------ cursor */
 type Reg = (key: string) => (el: HTMLElement | null) => void;
 
 function useCursor(stage: React.RefObject<HTMLDivElement | null>, target: string | null) {
   const els = useRef(new Map<string, HTMLElement>());
-  const [pos, setPos] = useState({ x: 40, y: 60 });
-  const reg: Reg = useCallback((key) => (el) => {
-    if (el) els.current.set(key, el);
-    else els.current.delete(key);
-  }, []);
+  const [pos, setPos] = useState({ x: 120, y: 120 });
+  const reg: Reg = useCallback((key) => (el) => void (el ? els.current.set(key, el) : els.current.delete(key)), []);
   useLayoutEffect(() => {
     const el = target ? els.current.get(target) : null;
-    const st = stage.current;
-    if (!el || !st) return;
+    if (!el || !stage.current) return;
     const a = el.getBoundingClientRect();
-    const b = st.getBoundingClientRect();
-    setPos({ x: a.left - b.left + Math.min(a.width * 0.62, a.width - 10), y: a.top - b.top + a.height * 0.58 });
+    const b = stage.current.getBoundingClientRect();
+    setPos({ x: a.left - b.left + a.width * 0.6, y: a.top - b.top + a.height * 0.6 });
   }, [target, stage]);
   return { reg, pos };
 }
 
 function Cursor({ x, y, press, show }: { x: number; y: number; press: boolean; show: boolean }) {
   return (
-    <motion.div
-      aria-hidden
-      className="pointer-events-none absolute left-0 top-0 z-30"
-      initial={false}
-      animate={{ x, y, opacity: show ? 1 : 0 }}
-      transition={{ x: { duration: 0.75, ease: [0.65, 0, 0.35, 1] }, y: { duration: 0.75, ease: [0.65, 0, 0.35, 1] }, opacity: { duration: 0.2 } }}
-    >
+    <motion.div aria-hidden className="pointer-events-none absolute left-0 top-0 z-30" initial={false} animate={{ x, y, opacity: show ? 1 : 0 }} transition={{ x: { duration: 0.75, ease: [0.65, 0, 0.35, 1] }, y: { duration: 0.75, ease: [0.65, 0, 0.35, 1] }, opacity: { duration: 0.2 } }}>
       <AnimatePresence>
-        {press && (
-          <motion.span
-            key="ring"
-            className="absolute -left-3 -top-3 size-6 rounded-full border-2 border-mint"
-            initial={{ scale: 0.4, opacity: 0.9 }}
-            animate={{ scale: 1.6, opacity: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5, ease: EASE }}
-          />
-        )}
+        {press && <motion.span key="r" className="absolute -left-3 -top-3 size-6 rounded-full border-2 border-mint" initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 1.6, opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: EASE }} />}
       </AnimatePresence>
       <motion.svg width="20" height="22" viewBox="0 0 20 22" animate={{ scale: press ? 0.82 : 1 }} transition={{ duration: 0.12 }} style={{ filter: "drop-shadow(0 3px 6px rgb(0 0 0 / 0.6))" }}>
         <path d="M2 1.5 L2 17.5 L6.4 13.6 L9.3 20 L12.2 18.7 L9.4 12.4 L15.2 12.4 Z" fill="#fff" stroke="#07080a" strokeWidth="1.4" strokeLinejoin="round" />
@@ -95,52 +223,15 @@ function Cursor({ x, y, press, show }: { x: number; y: number; press: boolean; s
   );
 }
 
-/* ------------------------------------------------------------------ mini app parts */
-function Btn({ k, reg, s, children, tone = "mint", className }: { k: string; reg: Reg; s: Base; children: ReactNode; tone?: "mint" | "light" | "ghost"; className?: string }) {
-  const pressed = s.press && s.cursor === k;
-  return (
-    <span
-      ref={reg(k)}
-      className={cx(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[0.8125rem] font-medium transition-transform duration-100",
-        tone === "mint" && "bg-mint text-mint-ink shadow-[0_0_0_2px_rgb(0_0_0/0.5),inset_0_1px_0.4px_rgb(255_255_255/0.75)]",
-        tone === "light" && "bg-[#e6e6e6] text-[#2f3031] shadow-[0_0_0_2px_rgb(0_0_0/0.5),inset_0_1px_0.4px_#fff]",
-        tone === "ghost" && "bg-white/[0.06] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]",
-        pressed && "scale-95 brightness-90",
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-function Typed({ text, on, speed = 55 }: { text: string; on: boolean; speed?: number }) {
-  const [n, setN] = useState(on ? text.length : 0);
-  useEffect(() => {
-    if (!on) return setN(0);
-    if (reducedMotion()) return setN(text.length);
-    let i = 0;
-    const id = setInterval(() => {
-      setN(++i);
-      if (i >= text.length) clearInterval(id);
-    }, speed);
-    return () => clearInterval(id);
-  }, [on, text, speed]);
-  return (
-    <>
-      {text.slice(0, n)}
-      {on && n < text.length && <span className="ml-px inline-block h-3.5 w-px translate-y-0.5 bg-mint" />}
-    </>
-  );
-}
-
 function Money({ v }: { v: number }) {
   const [x, setX] = useState(v);
   const from = useRef(v);
   useEffect(() => {
     const a = from.current;
-    if (a === v || reducedMotion()) return void ((from.current = v), setX(v));
+    if (a === v || reducedMotion()) {
+      from.current = v;
+      return setX(v);
+    }
     let raf = 0;
     const t0 = performance.now();
     const tick = (t: number) => {
@@ -155,33 +246,69 @@ function Money({ v }: { v: number }) {
   return <span className="num">{x.toFixed(2)}</span>;
 }
 
-function Pill({ tone, children }: { tone: "mint" | "amber" | "neutral" | "blue"; children: ReactNode }) {
-  const c = { mint: "text-mint bg-mint/10 ring-mint/25", amber: "text-amber bg-amber/10 ring-amber/25", neutral: "text-white/60 bg-white/[0.05] ring-white/10", blue: "text-blue bg-blue/10 ring-blue/25" }[tone];
+/* ------------------------------------------------------------------ window */
+function TaskRow({ task, k, s, reg, last }: { task: Task; k: number; s: S; reg: Reg; last: boolean }) {
+  const done = s.done > k;
+  const current = s.done === k;
+  const pending = s.pending === k;
+  const pressed = s.press && s.cursor === `btn-${k}`;
   return (
-    <motion.span layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }} className={cx("inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full px-2 text-[0.72rem] font-medium ring-1 ring-inset", c)}>
-      {children}
-    </motion.span>
+    <li className="relative grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 pb-6 last:pb-0">
+      {!last && <span aria-hidden className={cx("absolute left-[0.8125rem] top-8 bottom-1 w-px transition-colors duration-500", done ? "bg-mint/40" : "bg-white/[0.08]")} />}
+      <span className={cx("relative grid size-[1.625rem] place-items-center rounded-full text-[0.72rem] font-medium transition-colors duration-300", done ? "bg-mint text-mint-ink" : pending ? "bg-amber/15 text-amber ring-1 ring-amber/40" : current ? "bg-white/[0.08] text-white ring-1 ring-white/25" : "bg-white/[0.04] text-white/35 ring-1 ring-white/10")}>
+        {done ? <Check size={14} className="animate-icon-success" /> : pending ? <Clock3 size={13} className="animate-spin [animation-duration:2.2s]" /> : <span className="num">{k + 1}</span>}
+      </span>
+      <div className="min-w-0">
+        <p className={cx("text-[0.875rem] font-medium transition-colors", done || current || pending ? "text-white" : "text-white/45")}>{task.title}</p>
+        <p className="mt-0.5 text-[0.78rem] text-white/45">{task.desc}</p>
+        <AnimatePresence mode="wait" initial={false}>
+          {current && !pending && (
+            <motion.span
+              key="btn"
+              ref={reg(`btn-${k}`)}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0, scale: pressed ? 0.95 : 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              transition={{ duration: 0.25, ease: EASE }}
+              className="mt-2.5 inline-flex h-8 items-center rounded-full bg-white/[0.08] px-3.5 text-[0.78rem] font-medium text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),inset_0_1px_0_rgb(255_255_255/0.1)]"
+            >
+              {task.action}
+            </motion.span>
+          )}
+          {pending && (
+            <motion.p key="pend" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-2.5 flex items-center gap-2 text-[0.78rem] text-amber">
+              Pending <span className="font-mono text-white/45">{task.tx}</span>
+            </motion.p>
+          )}
+          {done && (
+            <motion.div key="done" initial={{ opacity: 0, y: 4, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.35, ease: EASE }}>
+              <p className="mt-2 flex items-center gap-1.5 text-[0.78rem] text-mint">
+                <Check size={13} /> {task.result}
+              </p>
+              {task.detail && (
+                <dl className="mt-2.5 grid gap-1.5 rounded-xl bg-white/[0.035] px-3.5 py-2.5 text-[0.75rem] ring-1 ring-inset ring-white/[0.06]">
+                  {task.detail.map(([a, b]) => (
+                    <div key={a} className="flex justify-between gap-3">
+                      <dt className="text-white/45">{a}</dt>
+                      <dd className="truncate font-mono text-white/85">{b}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </li>
   );
 }
 
-function Fade({ show, children, className }: { show: boolean; children: ReactNode; className?: string }) {
-  return (
-    <AnimatePresence initial={false}>
-      {show && (
-        <motion.div className={className} initial={{ opacity: 0, y: 6, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.35, ease: EASE }}>
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
-function WalletSheet({ show, title, lines, k, reg, s }: { show: boolean; title: string; lines: [string, string][]; k: string; reg: Reg; s: Base }) {
+function Sheet({ task, show, s, reg }: { task?: Task; show: boolean; s: S; reg: Reg }) {
   return (
     <AnimatePresence>
-      {show && (
+      {show && task?.sheet && (
         <motion.div
-          className="absolute right-3 top-14 z-20 w-60 rounded-xl border border-white/10 bg-[#121316] p-3 shadow-[0_24px_60px_rgb(0_0_0/0.7)]"
+          className="absolute right-4 top-4 z-20 w-64 rounded-xl border border-white/10 bg-[#141518] p-3.5 shadow-[0_24px_60px_rgb(0_0_0/0.75)]"
           initial={{ opacity: 0, y: -8, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.97 }}
@@ -190,20 +317,20 @@ function WalletSheet({ show, title, lines, k, reg, s }: { show: boolean; title: 
           <p className="flex items-center gap-1.5 text-[0.72rem] text-white/50">
             <Wallet size={12} aria-hidden /> Wallet · QDay Aevum
           </p>
-          <p className="mt-1.5 text-[0.8125rem] font-medium text-white">{title}</p>
+          <p className="mt-1.5 text-[0.8125rem] font-medium text-white">{task.sheet.title}</p>
           <dl className="mt-2 grid gap-1 text-[0.72rem]">
-            {lines.map(([a, b]) => (
+            {task.sheet.lines.map(([a, b]) => (
               <div key={a} className="flex justify-between gap-2">
                 <dt className="text-white/45">{a}</dt>
-                <dd className="truncate font-mono text-white/80">{b}</dd>
+                <dd className="truncate font-mono text-white/85">{b}</dd>
               </div>
             ))}
           </dl>
           <div className="mt-3 flex justify-end gap-2">
             <span className="inline-flex h-7 items-center rounded-md px-2.5 text-xs text-white/50">Reject</span>
-            <Btn k={k} reg={reg} s={s} tone="light" className="h-7 px-2.5 text-xs">
+            <span ref={reg("sheet-ok")} className={cx("inline-flex h-7 items-center rounded-md bg-[#e6e6e6] px-3 text-xs font-medium text-[#2f3031] transition-transform", s.press && s.cursor === "sheet-ok" && "scale-95")}>
               Confirm
-            </Btn>
+            </span>
           </div>
         </motion.div>
       )}
@@ -211,498 +338,131 @@ function WalletSheet({ show, title, lines, k, reg, s }: { show: boolean; title: 
   );
 }
 
-function TxLine({ state, label, hash }: { state: "none" | "pending" | "ok"; label: string; hash: string }) {
-  return (
-    <Fade show={state !== "none"}>
-      <div className={cx("flex items-center gap-2 rounded-lg px-3 py-2 text-[0.75rem] ring-1 ring-inset transition-colors duration-300", state === "ok" ? "bg-mint/[0.07] text-mint ring-mint/20" : "bg-amber/[0.07] text-amber ring-amber/20")}>
-        {state === "ok" ? <Check size={13} className="animate-icon-success" aria-hidden /> : <Clock3 size={13} className="animate-spin [animation-duration:2s]" aria-hidden />}
-        <span className="font-medium">{label}: {state === "ok" ? "confirmed" : "pending"}</span>
-        <span className="ml-auto font-mono text-white/45">{hash}</span>
-      </div>
-    </Fade>
-  );
-}
+function Screen({ i, playing }: { i: number; playing: boolean }) {
+  const C = CHAPTERS[i];
+  const s = useScript(C.tasks, playing);
+  const stage = useRef<HTMLDivElement>(null);
+  const { reg, pos } = useCursor(stage, s.cursor);
+  const side = C.side(s.done);
 
-function AppBar({ who, wallet, chainOk = true }: { who: string | null; wallet?: string | null; chainOk?: boolean }) {
   return (
-    <div className="flex h-11 items-center gap-2 border-b border-white/[0.07] px-3.5">
-      <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-white">
-        <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden>
+    <div ref={stage} className="relative grid min-h-[520px] grid-cols-[minmax(0,1fr)] sm:grid-cols-[3.25rem_minmax(0,1fr)] md:grid-cols-[3.25rem_minmax(0,1fr)_13.5rem]">
+      {/* rail */}
+      <nav aria-hidden className="hidden flex-col items-center gap-2 border-r border-white/[0.07] py-4 sm:flex">
+        <svg width="20" height="20" viewBox="0 0 22 22" className="mb-2">
           <rect x="1" y="5" width="5" height="12" rx="2" fill="#83E9BC" />
           <rect x="8" y="5" width="13" height="12" rx="2" fill="#F3F5F7" />
         </svg>
-        Bountwin
-      </span>
-      <span className="ml-auto flex items-center gap-2">
-        <AnimatePresence mode="popLayout">
-          {wallet && (
-            <motion.span key={wallet} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="hidden h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-white/[0.06] px-2 font-mono text-[0.7rem] text-white/80 sm:inline-flex">
-              <span className={cx("size-1.5 rounded-full", chainOk ? "bg-mint" : "bg-amber")} />
-              {wallet}
-            </motion.span>
-          )}
-          {who && (
-            <motion.span key={who} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={{ duration: 0.3, ease: EASE }} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-white/[0.06] pl-1 pr-2 text-[0.72rem] text-white/80">
-              <Avatar login={who} size={18} />@{who}
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </span>
-    </div>
-  );
-}
+        {CHAPTERS.map((c, n) => (
+          <span key={c.tab} className={cx("num grid size-8 place-items-center rounded-lg text-[0.75rem] font-medium transition-colors duration-300", n < i || (n === i && s.check) ? "bg-mint text-mint-ink" : n === i ? "bg-white/[0.08] text-white ring-1 ring-white/25" : "text-white/35 ring-1 ring-white/[0.08]")}>
+            {n < i || (n === i && s.check) ? <Check size={14} /> : n + 1}
+          </span>
+        ))}
+      </nav>
 
-/* ------------------------------------------------------------------ scenes */
-type SceneProps = { playing: boolean; stage: React.RefObject<HTMLDivElement | null> };
-
-function SceneShell({ s, pos, children }: { s: Base; pos: { x: number; y: number }; children: ReactNode }) {
-  return (
-    <>
-      {children}
-      <Cursor x={pos.x} y={pos.y} press={s.press} show={!!s.cursor} />
-    </>
-  );
-}
-
-// 1 · Sign in and prove the wallet
-type S1 = Base & { signed: boolean; wallet: boolean; chainOk: boolean; sheet: boolean; linked: boolean };
-const S1_INIT: S1 = { cursor: null, press: false, signed: false, wallet: false, chainOk: false, sheet: false, linked: false };
-const S1_BEATS: Beat<S1>[] = [
-  ...click<S1>("gh", 500), [1600, { signed: true }],
-  ...click<S1>("connect", 2100), [3200, { wallet: true }],
-  ...click<S1>("switch", 3700), [4800, { chainOk: true }],
-  ...click<S1>("verify", 5300), [6300, { sheet: true }],
-  ...click<S1>("sheet-ok", 6800), [7900, { sheet: false, linked: true, cursor: null }],
-];
-function SceneSignIn({ playing, stage }: SceneProps) {
-  const s = useTimeline(S1_INIT, S1_BEATS, playing, 11000);
-  const { reg, pos } = useCursor(stage, s.cursor);
-  const step = (done: boolean, label: string, sub: string, action: ReactNode) => (
-    <li className="flex items-center gap-3 border-b border-white/[0.06] py-3 last:border-0">
-      <span className={cx("grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-300", done ? "bg-mint text-mint-ink" : "bg-white/[0.07] text-white/40")}>
-        {done ? <Check size={13} className="animate-icon-success" /> : <span className="size-1.5 rounded-full bg-current" />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.8125rem] text-white">{label}</span>
-        <span className="block truncate text-[0.72rem] text-white/45">{sub}</span>
-      </span>
-      {action}
-    </li>
-  );
-  return (
-    <SceneShell s={s} pos={pos}>
-      <AppBar who={s.signed ? "maya-maintainer" : null} wallet={s.wallet ? "0x7099…79C8" : null} chainOk={s.chainOk} />
-      <div className="relative p-5">
-        <p className="text-[0.72rem] text-white/45">Before your first bounty</p>
-        <p className="mt-1 text-base font-medium text-white">Sign in and prove your wallet</p>
-        <ul className="mt-4">
-          {step(s.signed, "GitHub account", s.signed ? "@maya-maintainer · id 9001" : "OAuth, server-side session", !s.signed && <Btn k="gh" reg={reg} s={s} tone="light"><Github size={13} /> Sign in</Btn>)}
-          {step(s.wallet, "Wallet", s.wallet ? "MetaMask · 0x7099…79C8" : "Any EVM wallet", !s.wallet && <Btn k="connect" reg={reg} s={s} tone="ghost"><Wallet size={13} /> Connect</Btn>)}
-          {step(s.chainOk, "Network", s.chainOk ? "QDay Aevum · chain 44005" : s.wallet ? "Wallet is on another network" : "QDay Aevum testnet", s.wallet && !s.chainOk && <Btn k="switch" reg={reg} s={s}>Switch to QDay Aevum</Btn>)}
-          {step(s.linked, "Ownership proof", s.linked ? "Linked to @maya-maintainer" : "One-time signature, no funds move", s.chainOk && !s.linked && <Btn k="verify" reg={reg} s={s}>Sign to verify</Btn>)}
-        </ul>
-        <Fade show={s.linked} className="mt-3">
-          <div className="flex items-center gap-2 rounded-lg bg-mint/[0.07] px-3 py-2 text-[0.75rem] text-mint ring-1 ring-inset ring-mint/20">
-            <ShieldCheck size={14} /> Ready. Domain, chain, nonce and expiry checked on the server.
-          </div>
-        </Fade>
-        <WalletSheet show={s.sheet} title="Signature request" lines={[["Statement", "Link wallet to @maya…"], ["Chain ID", "44005"], ["Nonce", "k3Fq9aZ2"]]} k="sheet-ok" reg={reg} s={s} />
-      </div>
-    </SceneShell>
-  );
-}
-
-// 2 · Create the bounty
-type S2 = Base & { f: number; saved: boolean };
-const S2_INIT: S2 = { cursor: null, press: false, f: 0, saved: false };
-const S2_BEATS: Beat<S2>[] = [
-  ...click<S2>("issue", 400), [1300, { f: 1 }],
-  ...click<S2>("dev", 2000), [2900, { f: 2 }],
-  ...click<S2>("rev", 3800), [4700, { f: 3 }],
-  ...click<S2>("total", 5600), [6500, { f: 4 }],
-  ...click<S2>("save", 7600), [8700, { saved: true, cursor: null }],
-];
-function SceneCreate({ playing, stage }: SceneProps) {
-  const s = useTimeline(S2_INIT, S2_BEATS, playing, 12000);
-  const { reg, pos } = useCursor(stage, s.cursor);
-  const field = (k: string, label: string, text: string, on: boolean, mono = false) => (
-    <label className="grid gap-1">
-      <span className="text-[0.72rem] text-white/50">{label}</span>
-      <span ref={reg(k)} className={cx("flex h-8 items-center rounded-md bg-black/40 px-2.5 text-[0.8125rem] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)] transition-shadow", s.cursor === k && "shadow-[inset_0_0_0_1px_#83e9bc,0_0_0_3px_rgb(131_233_188/0.15)]", mono && "font-mono text-[0.75rem]")}>
-        <Typed text={text} on={on} />
-      </span>
-    </label>
-  );
-  return (
-    <SceneShell s={s} pos={pos}>
-      <AppBar who="maya-maintainer" wallet="0x7099…79C8" />
-      <div className="grid gap-4 p-5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <div className="grid content-start gap-3">
-          <p className="text-base font-medium text-white">Create bounty</p>
-          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
-            <label className="grid gap-1">
-              <span className="text-[0.72rem] text-white/50">Repository</span>
-              <span className="flex h-8 items-center rounded-md bg-black/40 px-2.5 text-[0.8125rem] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]">bountwin-labs/ledger-kit</span>
-            </label>
-            {field("issue", "Issue", "42", s.f >= 1)}
-          </div>
-          {field("dev", "Developer", "@andi-dev  0x3C44…93BC", s.f >= 2)}
-          {field("rev", "Reviewer", "@budi-review  0x90F7…b906", s.f >= 3)}
-          <div className="grid grid-cols-2 gap-2">
-            {field("total", "Total (tUSD8)", "100", s.f >= 4)}
-            <label className="grid gap-1">
-              <span className="text-[0.72rem] text-white/50">Reviewer share</span>
-              <span className="flex h-8 items-center rounded-md bg-black/40 px-2.5 text-[0.8125rem] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]">20%</span>
-            </label>
-          </div>
-        </div>
-        <div className="receipt grid content-start gap-2 self-start px-4 py-6 text-[0.75rem]">
-          <p className="font-medium text-white">ledger-kit #42 → main</p>
-          <p className="text-white/45">Invoice totals drift by one cent</p>
-          <div className="my-1 border-t border-dashed border-white/15" />
-          {[["Reviewer", 20], ["Developer", 80]].map(([k, v]) => (
-            <div key={k} className="flex items-baseline gap-2">
-              <span className="text-white/55">{k}</span>
-              <span className="leader" />
-              <span className="text-white"><Money v={s.f >= 4 ? (v as number) : 0} /></span>
-            </div>
+      {/* main */}
+      <div className="relative min-w-0 px-5 py-5 sm:px-7">
+        <p className="text-[0.78rem] text-white/45">
+          Step {i + 1} · {C.tab}
+        </p>
+        <p className="mt-4 text-[0.875rem] font-medium text-white">Do it</p>
+        <ol className="mt-4">
+          {C.tasks.map((t, k) => (
+            <TaskRow key={t.title} task={t} k={k} s={s} reg={reg} last={k === C.tasks.length - 1} />
           ))}
-          <div className="flex items-baseline gap-2 font-medium">
-            <span className="text-white">Total</span>
-            <span className="leader" />
-            <span className="text-white"><Money v={s.f >= 4 ? 100 : 0} /></span>
-          </div>
-          <div className="mt-2">
-            {s.saved ? <Pill tone="mint"><Check size={11} /> Draft saved · terms v1</Pill> : <Btn k="save" reg={reg} s={s}><FilePlus2 size={13} /> Save draft</Btn>}
-          </div>
-        </div>
-      </div>
-    </SceneShell>
-  );
-}
-
-// 3 · Both contributors accept
-type S3 = Base & { who: "andi-dev" | "budi-review"; dev: boolean; rev: boolean };
-const S3_INIT: S3 = { cursor: null, press: false, who: "andi-dev", dev: false, rev: false };
-const S3_BEATS: Beat<S3>[] = [
-  ...click<S3>("acc-dev", 700), [1800, { dev: true }],
-  [2700, { cursor: null, who: "budi-review" }],
-  ...click<S3>("acc-rev", 3500), [4600, { rev: true, cursor: null }],
-];
-function SceneAccept({ playing, stage }: SceneProps) {
-  const s = useTimeline(S3_INIT, S3_BEATS, playing, 8500);
-  const { reg, pos } = useCursor(stage, s.cursor);
-  const card = (login: string, role: string, amount: number, done: boolean, k: string, mine: boolean) => (
-    <div className={cx("grid gap-3 rounded-xl p-4 ring-1 ring-inset transition-colors duration-300", mine && !done ? "bg-mint/[0.04] ring-mint/25" : "bg-white/[0.02] ring-white/[0.07]")}>
-      <div className="flex items-center gap-2.5">
-        <Avatar login={login} size={26} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[0.72rem] text-white/45">{role}</span>
-          <span className="block truncate text-[0.8125rem] text-white">@{login}</span>
-        </span>
-        <span className="num text-sm text-white">{amount}.00</span>
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        {done ? <Pill tone="mint"><Check size={11} /> Accepted v1</Pill> : <Pill tone="neutral"><Clock3 size={11} /> Waiting</Pill>}
-        {mine && !done && <Btn k={k} reg={reg} s={s}>Accept terms v1</Btn>}
-      </div>
-    </div>
-  );
-  return (
-    <SceneShell s={s} pos={pos}>
-      <AppBar who={s.who} wallet={s.who === "andi-dev" ? "0x3C44…93BC" : "0x90F7…b906"} />
-      <div className="grid gap-4 p-5">
-        <div className="rounded-xl bg-white/[0.02] px-4 py-3 ring-1 ring-inset ring-white/[0.07]">
-          <p className="text-[0.72rem] text-white/45">Next action</p>
-          <AnimatePresence mode="wait">
-            <motion.p key={`${s.dev}${s.rev}`} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-0.5 text-[0.875rem] text-white">
-              {s.dev && s.rev ? "Both contributors accepted. The maintainer can fund." : s.dev ? "Waiting for @budi-review to accept the terms" : "Waiting for @andi-dev and @budi-review to accept"}
-            </motion.p>
+        </ol>
+        <div className="mt-6 border-t border-white/[0.07] pt-4">
+          <p className="text-[0.875rem] font-medium text-white">Check</p>
+          <AnimatePresence mode="wait" initial={false}>
+            {s.check ? (
+              <motion.p key="ok" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-2.5 flex items-center gap-2 rounded-xl bg-mint/[0.08] px-3.5 py-3 text-[0.8125rem] text-mint ring-1 ring-inset ring-mint/20">
+                <Check size={14} className="shrink-0" />
+                <span><span className="font-medium">Passed.</span> {C.check}</span>
+              </motion.p>
+            ) : (
+              <motion.p key="wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-2.5 rounded-xl bg-white/[0.03] px-3.5 py-3 text-[0.8125rem] text-white/45 ring-1 ring-inset ring-white/[0.06]">
+                Finish the steps above, then the bounty updates.
+              </motion.p>
+            )}
           </AnimatePresence>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {card("andi-dev", "Developer", 80, s.dev, "acc-dev", s.who === "andi-dev")}
-          {card("budi-review", "Reviewer", 20, s.rev, "acc-rev", s.who === "budi-review")}
-        </div>
-        <p className="text-[0.72rem] text-white/40">Terms v1 · hash 0xfd86…6524 · editing the draft resets both acceptances</p>
+        <Sheet task={C.tasks[s.sheet]} show={s.sheet >= 0} s={s} reg={reg} />
       </div>
-    </SceneShell>
-  );
-}
 
-// 4 · Fund the escrow
-type S4 = Base & { sheet: 0 | 1 | 2; approve: "none" | "pending" | "ok"; fund: "none" | "pending" | "ok" };
-const S4_INIT: S4 = { cursor: null, press: false, sheet: 0, approve: "none", fund: "none" };
-const S4_BEATS: Beat<S4>[] = [
-  ...click<S4>("fund", 600), [1700, { sheet: 1 }],
-  ...click<S4>("ok1", 2200), [3300, { sheet: 0, approve: "pending" }], [4300, { approve: "ok" }], [4500, { sheet: 2 }],
-  ...click<S4>("ok2", 5000), [6100, { sheet: 0, fund: "pending", cursor: null }], [7300, { fund: "ok" }],
-];
-function SceneFund({ playing, stage }: SceneProps) {
-  const s = useTimeline(S4_INIT, S4_BEATS, playing, 10500);
-  const { reg, pos } = useCursor(stage, s.cursor);
-  const funded = s.fund === "ok";
-  return (
-    <SceneShell s={s} pos={pos}>
-      <AppBar who="maya-maintainer" wallet="0x7099…79C8" />
-      <div className="relative grid gap-4 p-5">
-        <div className="grid grid-cols-3 overflow-hidden rounded-xl bg-white/[0.06] ring-1 ring-inset ring-white/[0.07]">
-          {[["Total", 100], ["Paid", 0], ["Remaining", funded ? 100 : 0]].map(([k, v], i) => (
-            <div key={k as string} className={cx("bg-[#0e0f12] px-4 py-3", i > 0 && "border-l border-white/[0.06]")}>
-              <p className="text-[0.72rem] text-white/45">{k}</p>
-              <p className="mt-0.5 text-lg font-medium text-white"><Money v={v as number} /></p>
-            </div>
-          ))}
+      {/* side */}
+      <aside aria-hidden className="hidden border-l border-white/[0.07] px-4 py-5 md:block">
+        <p className="text-[0.8125rem] font-medium text-white">This bounty</p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="truncate font-mono text-[0.7rem] text-white/50">{side.wallet}</span>
+          <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[0.65rem] font-medium text-white/80">Aevum</span>
         </div>
-        <div className="grid gap-3 rounded-xl bg-mint/[0.03] p-4 ring-1 ring-inset ring-mint/20">
-          <p className="text-[0.8125rem] font-medium text-white">Fund the escrow</p>
-          <p className="text-[0.75rem] leading-relaxed text-white/55">Both accepted terms v1. Approve 100.00 tUSD8, then lock it. Deadline 2026-12-14 14:19 UTC.</p>
-          {s.approve === "none" ? <Btn k="fund" reg={reg} s={s} className="w-fit"><Lock size={13} /> Approve and fund 100.00 tUSD8</Btn> : null}
-          <div className="grid gap-2">
-            <TxLine state={s.approve} label="Allowance" hash="0x41c2…a9e0" />
-            <TxLine state={s.fund} label="Funding" hash="0xe172…d744" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3 text-[0.75rem]">
-          {[["@budi-review", "20.00"], ["@andi-dev", "80.00"]].map(([w, a]) => (
-            <div key={w} className="flex items-center justify-between rounded-lg bg-white/[0.02] px-3 py-2 ring-1 ring-inset ring-white/[0.07]">
-              <span className="text-white/70">{w} <span className="num text-white">{a}</span></span>
-              {funded ? <Pill tone="neutral"><Lock size={10} /> Locked</Pill> : <Pill tone="neutral">Not funded</Pill>}
-            </div>
-          ))}
-        </div>
-        <WalletSheet show={s.sheet === 1} title="Approve tUSD8 spending" lines={[["Spender", "Escrow 0x5FC8…5707"], ["Amount", "100.00 tUSD8"]]} k="ok1" reg={reg} s={s} />
-        <WalletSheet show={s.sheet === 2} title="fund(…)" lines={[["Total", "100.00 tUSD8"], ["Split", "80 / 20"], ["Terms", "0xfd86…6524"]]} k="ok2" reg={reg} s={s} />
-      </div>
-    </SceneShell>
-  );
-}
-
-// 5 · Review gets paid
-type S5 = Base & { who: "budi-review" | "maya-maintainer"; f: number; attached: boolean; sheet: boolean; pay: "none" | "pending" | "ok" };
-const S5_INIT: S5 = { cursor: null, press: false, who: "budi-review", f: 0, attached: false, sheet: false, pay: "none" };
-const S5_BEATS: Beat<S5>[] = [
-  ...click<S5>("rid", 400), [1300, { f: 1 }],
-  ...click<S5>("steps", 2300), [3200, { f: 2 }],
-  ...click<S5>("attach", 4600), [5700, { attached: true, cursor: null }],
-  [6500, { who: "maya-maintainer" }],
-  ...click<S5>("pay", 7100), [8200, { sheet: true }],
-  ...click<S5>("ok", 8700), [9800, { sheet: false, pay: "pending", cursor: null }], [11000, { pay: "ok" }],
-];
-function SceneReview({ playing, stage }: SceneProps) {
-  const s = useTimeline(S5_INIT, S5_BEATS, playing, 14500);
-  const { reg, pos } = useCursor(stage, s.cursor);
-  const paid = s.pay === "ok";
-  return (
-    <SceneShell s={s} pos={pos}>
-      <AppBar who={s.who} wallet={s.who === "budi-review" ? "0x90F7…b906" : "0x7099…79C8"} />
-      <div className="relative grid gap-3 p-5">
         <AnimatePresence mode="wait" initial={false}>
-          {!s.attached ? (
-            <motion.div key="form" exit={{ opacity: 0, y: -6, filter: "blur(4px)" }} transition={{ duration: 0.25 }} className="grid gap-2.5 rounded-xl bg-white/[0.02] p-4 ring-1 ring-inset ring-white/[0.07]">
-              <p className="text-[0.8125rem] font-medium text-white">Attach your GitHub review</p>
-              <span ref={reg("rid")} className={cx("flex h-8 items-center rounded-md bg-black/40 px-2.5 font-mono text-[0.72rem] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]", s.cursor === "rid" && "shadow-[inset_0_0_0_1px_#83e9bc]")}>
-                <Typed text="…/pull/57#pullrequestreview-2104837715" on={s.f >= 1} speed={30} />
-              </span>
-              <span ref={reg("steps")} className={cx("min-h-[3.25rem] rounded-md bg-black/40 px-2.5 py-2 text-[0.75rem] leading-relaxed text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]", s.cursor === "steps" && "shadow-[inset_0_0_0_1px_#83e9bc]")}>
-                <Typed text="JPY invoice, 3 × ¥333, export CSV. Actual: UI ¥999 · CSV ¥1,000. Expected: both ¥999." on={s.f >= 2} speed={22} />
-              </span>
-              <Btn k="attach" reg={reg} s={s} className="w-fit"><MessageSquareCheck size={13} /> Attach review</Btn>
-            </motion.div>
-          ) : (
-            <motion.div key="ev" initial={{ opacity: 0, y: 8, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.35, ease: EASE }} className="grid gap-2 rounded-xl bg-white/[0.02] p-4 ring-1 ring-inset ring-white/[0.07] text-[0.75rem]">
-              <div className="flex flex-wrap items-center gap-2">
-                <Avatar login="budi-review" size={20} />
-                <span className="text-white">@budi-review · PR #57 · 3f9c2a1</span>
-                <Pill tone="amber">Changes requested</Pill>
-              </div>
-              <p className="text-white/55">UI ¥999 · CSV ¥1,000 · expected both ¥999 · evidence 0xc93e…41af</p>
-            </motion.div>
-          )}
+          <motion.p key={side.who} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-2.5 flex items-center gap-2 text-[0.75rem] text-white/75">
+            {side.who !== "visitor" ? <Avatar login={side.who} size={18} /> : <span className="size-[18px] rounded-full bg-white/10" />}
+            {side.who === "visitor" ? "Not signed in" : `@${side.who}`}
+          </motion.p>
         </AnimatePresence>
-        <Fade show={s.who === "maya-maintainer"}>
-          <div className="grid gap-3 rounded-xl bg-mint/[0.03] p-4 ring-1 ring-inset ring-mint/20">
-            <p className="text-[0.8125rem] font-medium text-white">Accept the review</p>
-            <p className="text-[0.75rem] text-white/55">A useful review can be paid even when the code needs more work.</p>
-            {s.pay === "none" && <Btn k="pay" reg={reg} s={s} className="w-fit">Accept review and pay 20.00</Btn>}
-            <TxLine state={s.pay} label="Review payout" hash="0xd6f9…d818" />
-          </div>
-        </Fade>
-        <div className="grid grid-cols-2 gap-3 text-[0.75rem]">
-          <div className="flex items-center justify-between rounded-lg bg-white/[0.02] px-3 py-2 ring-1 ring-inset ring-white/[0.07]">
-            <span className="text-white/70">Reviewer <span className="num text-white">20.00</span></span>
-            {paid ? <Pill tone="mint"><Check size={11} /> Paid</Pill> : <Pill tone="neutral"><Lock size={10} /> Locked</Pill>}
-          </div>
-          <div className="flex items-center justify-between rounded-lg bg-white/[0.02] px-3 py-2 ring-1 ring-inset ring-white/[0.07]">
-            <span className="text-white/70">Developer <span className="num text-white">80.00</span></span>
-            <Pill tone="neutral"><Lock size={10} /> Locked</Pill>
-          </div>
-        </div>
-        <WalletSheet show={s.sheet} title="releaseReview(…)" lines={[["To", "@budi-review 0x90F7…"], ["Amount", "20.00 tUSD8"], ["Evidence", "0xc93e…41af"]]} k="ok" reg={reg} s={s} />
-      </div>
-    </SceneShell>
-  );
-}
-
-// 6 · Merge, release, settle
-type S6 = Base & { merged: boolean; sheet: boolean; pay: "none" | "pending" | "ok"; copied: boolean };
-const S6_INIT: S6 = { cursor: null, press: false, merged: false, sheet: false, pay: "none", copied: false };
-const S6_BEATS: Beat<S6>[] = [
-  [900, { merged: true }],
-  ...click<S6>("release", 1800), [2900, { sheet: true }],
-  ...click<S6>("ok", 3400), [4500, { sheet: false, pay: "pending", cursor: null }], [5700, { pay: "ok" }],
-  ...click<S6>("copy", 6600), [7700, { copied: true, cursor: null }],
-];
-function SceneSettle({ playing, stage }: SceneProps) {
-  const s = useTimeline(S6_INIT, S6_BEATS, playing, 11000);
-  const { reg, pos } = useCursor(stage, s.cursor);
-  const done = s.pay === "ok";
-  return (
-    <SceneShell s={s} pos={pos}>
-      <AppBar who="maya-maintainer" wallet="0x7099…79C8" />
-      <div className="relative grid gap-3 p-5">
-        <div className="flex items-center gap-3 rounded-xl bg-white/[0.02] px-4 py-3 ring-1 ring-inset ring-white/[0.07] text-[0.8125rem]">
-          <GitMerge size={15} className="text-white/50" />
-          <span className="min-w-0 flex-1 truncate text-white">PR #57 · Fixes #42 · @andi-dev → main</span>
-          {s.merged ? (
-            <span className="relative">
-              <span className="absolute inset-0 rounded-full bg-blue/30 motion-safe:animate-ping" />
-              <Pill tone="blue"><GitMerge size={11} /> Merged</Pill>
-            </span>
-          ) : (
-            <Pill tone="neutral">Open</Pill>
-          )}
-        </div>
-        <Fade show={s.merged}>
-          <div className="grid gap-3 rounded-xl bg-mint/[0.03] p-4 ring-1 ring-inset ring-mint/20">
-            <p className="text-[0.8125rem] font-medium text-white">Release developer payout</p>
-            <p className="text-[0.75rem] text-white/55">GitHub confirms the merge. The merge alone never moves money.</p>
-            {s.pay === "none" && <Btn k="release" reg={reg} s={s} className="w-fit"><GitMerge size={13} /> Release developer payout 80.00</Btn>}
-            <TxLine state={s.pay} label="Developer payout" hash="0x228c…fbbb" />
-          </div>
-        </Fade>
-        <div className="grid grid-cols-4 overflow-hidden rounded-xl ring-1 ring-inset ring-white/[0.07]">
-          {[["Total", 100], ["Paid", done ? 100 : 20], ["Remaining", done ? 0 : 80], ["Refunded", 0]].map(([k, v], i) => (
-            <div key={k as string} className={cx("bg-[#0e0f12] px-3 py-2.5", i > 0 && "border-l border-white/[0.06]")}>
-              <p className="text-[0.68rem] text-white/45">{k}</p>
-              <p className="text-[0.95rem] font-medium text-white"><Money v={v as number} /></p>
+        <dl className="mt-4 grid gap-2.5 text-[0.75rem]">
+          {(["total", "paid", "locked", "refunded"] as const).map((k) => (
+            <div key={k} className="flex justify-between">
+              <dt className="capitalize text-white/45">{k}</dt>
+              <dd className={cx("text-white", k === "paid" && side.paid > 0 && "text-mint")}>
+                <Money v={side[k]} />
+              </dd>
             </div>
           ))}
+        </dl>
+        <p className="mt-5 flex justify-between text-[0.72rem] text-white/45">
+          Progress <span className="num text-white/80">{i + (s.check ? 1 : 0)} / 6</span>
+        </p>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.08]">
+          <motion.div className="h-full rounded-full bg-mint" animate={{ width: `${((i + (s.check ? 1 : 0)) / 6) * 100}%` }} transition={{ duration: 0.6, ease: EASE }} />
         </div>
-        <Fade show={done}>
-          <div className="flex items-center gap-2 rounded-xl bg-white/[0.02] px-4 py-2.5 ring-1 ring-inset ring-white/[0.07] text-[0.75rem]">
-            <Pill tone="mint"><Check size={11} /> Settled</Pill>
-            <span className="truncate font-mono text-white/50">/app/bounties/bwypampbww</span>
-            <span className="ml-auto">
-              {s.copied ? <Pill tone="mint"><Check size={11} /> Copied</Pill> : <Btn k="copy" reg={reg} s={s} tone="ghost" className="h-7 text-xs"><Copy size={12} /> Copy proof link</Btn>}
-            </span>
-          </div>
-        </Fade>
-        <WalletSheet show={s.sheet} title="releaseDeveloper(…)" lines={[["To", "@andi-dev 0x3C44…"], ["Amount", "80.00 tUSD8"], ["Merge", "a41d07e"]]} k="ok" reg={reg} s={s} />
-      </div>
-    </SceneShell>
+        <div className="mt-2.5 flex gap-1.5">
+          {CHAPTERS.map((c, n) => (
+            <span key={c.tab} className={cx("size-2 rounded-[3px] transition-colors duration-300", n < i || (n === i && s.check) ? "bg-mint" : "bg-white/[0.12]")} />
+          ))}
+        </div>
+      </aside>
+
+      <Cursor x={pos.x} y={pos.y} press={s.press} show={!!s.cursor} />
+    </div>
   );
 }
 
-/* ------------------------------------------------------------------ chapters */
-const CHAPTERS = [
-  {
-    tab: "Sign in", icon: <LogIn size={14} />, who: "Maintainer", url: "/app",
-    title: "Sign in, then prove your wallet", body: "GitHub sign-in identifies you. One signature ties your wallet to that account, on the right network.",
-    doing: "Sign in with GitHub, connect MetaMask, switch to QDay Aevum and sign a one-time message.", chain: "Nothing yet. The signature proves control and moves no funds.",
-    Scene: SceneSignIn,
-  },
-  {
-    tab: "Create", icon: <FilePlus2 size={14} />, who: "Maintainer", url: "/app/bounties/new",
-    title: "Turn an issue into a bounty", body: "Pick a public repo you maintain, the issue, the two people and the split. The default is 80/20.",
-    doing: "Choose ledger-kit #42, name @andi-dev and @budi-review with their wallets, set 100 tUSD8.", chain: "Still nothing. A draft costs nothing and can be edited or cancelled.",
-    Scene: SceneCreate,
-  },
-  {
-    tab: "Accept", icon: <Users size={14} />, who: "Developer + reviewer", url: "/app/bounties/bwypampbww",
-    title: "Both contributors agree first", body: "Each contributor signs in, proves the named wallet and accepts the exact terms version.",
-    doing: "Andi accepts terms v1, then Budi does. Any edit to the draft would reset both.", chain: "The terms hash that both accepted is the one the escrow will store.",
-    Scene: SceneAccept,
-  },
-  {
-    tab: "Fund", icon: <Vault size={14} />, who: "Maintainer", url: "/app/bounties/bwypampbww",
-    title: "Lock 100 tUSD8 in escrow", body: "Approve the allowance, then fund. Paid is never shown before the receipt confirms.",
-    doing: "Two wallet confirmations: approve, then fund with the agreed terms hash.", chain: "fund() stores both recipients, both amounts and the expiry. Terms are now fixed.",
-    Scene: SceneFund,
-  },
-  {
-    tab: "Review", icon: <MessageSquareCheck size={14} />, who: "Reviewer, then maintainer", url: "/app/bounties/bwypampbww",
-    title: "A useful review gets paid", body: "Budi asks for changes and records how he tested. That work is worth paying for even though the code is not done.",
-    doing: "Budi attaches his GitHub review. Maya accepts it and signs the release.", chain: "releaseReview() pays 20 to Budi. The developer's 80 stays locked.",
-    Scene: SceneReview,
-  },
-  {
-    tab: "Settle", icon: <GitMerge size={14} />, who: "Maintainer", url: "/app/bounties/bwypampbww",
-    title: "Merge, release, share the proof", body: "When GitHub confirms the merge, the maintainer releases the developer share. The page stays public.",
-    doing: "PR #57 merges on GitHub. Maya releases 80 to Andi and copies the proof link.", chain: "releaseDeveloper() pays 80. Funded 100 = paid 100 + locked 0 + refunded 0.",
-    Scene: SceneSettle,
-  },
-];
-
+/** App window with a glass front layer: reflection, top edge light and a soft inner vignette. */
 function Stage({ i, playing }: { i: number; playing: boolean }) {
-  const stage = useRef<HTMLDivElement>(null);
-  const C = CHAPTERS[i];
-  // A laptop: aluminium lid and bezel, a glass screen with a wallpaper "desktop",
-  // the app window floating on it, a diagonal reflection over everything, and the base.
   return (
-    <div className="relative px-[2%]">
-      <div
-        className="relative rounded-[22px] p-[9px] sm:p-[11px]"
-        style={{
-          background: "linear-gradient(180deg, #2b2d32 0%, #17181b 55%, #101113 100%)",
-          boxShadow: "0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 -1px 0 rgb(0 0 0 / 0.6), 0 50px 90px -30px rgb(0 0 0 / 0.9), 0 0 80px -10px rgb(131 233 188 / 0.08)",
-        }}
-      >
-        <span aria-hidden className="absolute left-1/2 top-[3px] size-[5px] -translate-x-1/2 rounded-full bg-[#050506] ring-1 ring-white/10 sm:top-[4px]" />
-        <div className="relative isolate overflow-hidden rounded-[12px] bg-black" style={{ boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.9)" }}>
-          {/* desktop wallpaper */}
-          <Stripes className="opacity-70" intensity={0.75} parallax={false} />
-          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_50%_10%,rgb(0_0_0/0.15),rgb(0_0_0/0.7))]" />
-
-          {/* app window */}
-          <div className="relative p-3 sm:p-6">
-            <div className="overflow-hidden rounded-xl border-[0.8px] border-white/[0.12] bg-[rgb(12_13_15/0.86)] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.85),inset_0_1px_0_rgb(255_255_255/0.08)] backdrop-blur-xl [-webkit-font-smoothing:antialiased]">
-              <div className="flex h-10 items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.02] px-3.5">
-                <i className="size-2.5 rounded-full bg-[#ff5f57]/80" />
-                <i className="size-2.5 rounded-full bg-[#febc2e]/80" />
-                <i className="size-2.5 rounded-full bg-[#28c840]/80" />
-                <span className="mx-auto truncate rounded-md bg-white/[0.06] px-3 py-1 font-mono text-[0.7rem] text-white/55">bountwin · {C.url}</span>
-              </div>
-              <div ref={stage} className="relative min-h-[440px]">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div key={i} initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} transition={{ duration: 0.35, ease: EASE }}>
-                    <C.Scene playing={playing} stage={stage} />
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-          </div>
-
-          {/* glass: diagonal reflection, edge light and vignette */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 z-40"
-            style={{
-              background:
-                "linear-gradient(118deg, rgb(255 255 255 / 0.11) 0%, rgb(255 255 255 / 0.045) 18%, rgb(255 255 255 / 0) 34%, rgb(255 255 255 / 0) 62%, rgb(255 255 255 / 0.03) 78%, rgb(255 255 255 / 0) 100%)",
-              boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 0 60px rgb(0 0 0 / 0.45)",
-            }}
-          />
+    <div className="relative">
+      <div aria-hidden className="pointer-events-none absolute -inset-10 -z-10 rounded-[40px] bg-[radial-gradient(60%_50%_at_60%_40%,rgb(131_233_188/0.10),transparent_70%)] blur-2xl" />
+      <div className="relative isolate overflow-hidden rounded-[18px] border border-white/[0.1] bg-[#0c0d10] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9),0_0_0_1px_rgb(0_0_0/0.6)]">
+        <div className="flex h-11 items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.02] px-4">
+          <i className="size-2.5 rounded-full bg-white/20" />
+          <i className="size-2.5 rounded-full bg-white/20" />
+          <i className="size-2.5 rounded-full bg-white/20" />
+          <span className="mx-auto truncate rounded-full bg-white/[0.05] px-3.5 py-1 font-mono text-[0.7rem] text-white/50 ring-1 ring-inset ring-white/[0.06]">bountwin · {CHAPTERS[i].url}</span>
         </div>
-      </div>
-      {/* base and hinge */}
-      <div aria-hidden className="relative -mx-[2%] h-3.5 rounded-b-[16px] sm:h-[18px]" style={{ background: "linear-gradient(180deg, #4a4c52 0%, #2a2b2f 45%, #141517 100%)", boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25), 0 24px 40px -12px rgb(0 0 0 / 0.9)" }}>
-        <span className="absolute left-1/2 top-0 h-1.5 w-[18%] -translate-x-1/2 rounded-b-lg bg-[#1a1b1e] shadow-[inset_0_1px_2px_rgb(0_0_0/0.8)]" />
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={i} initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} transition={{ duration: 0.35, ease: EASE }}>
+            <Screen i={i} playing={playing} />
+          </motion.div>
+        </AnimatePresence>
+        {/* glass front layer */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-40 rounded-[18px]"
+          style={{
+            background:
+              "linear-gradient(115deg, rgb(255 255 255 / 0.075) 0%, rgb(255 255 255 / 0.03) 16%, rgb(255 255 255 / 0) 30%, rgb(255 255 255 / 0) 64%, rgb(255 255 255 / 0.025) 80%, rgb(255 255 255 / 0) 100%), radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.05), transparent 55%)",
+            boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.04), inset 0 -30px 60px -40px rgb(0 0 0 / 0.6)",
+          }}
+        />
       </div>
     </div>
   );
 }
 
+/* ------------------------------------------------------------------ section */
 export function Journey() {
   const [active, setActive] = useState(0);
   const blocks = useRef<(HTMLDivElement | null)[]>([]);
@@ -738,12 +498,11 @@ export function Journey() {
           <p className="rc-section-sub">Scroll to watch one bounty go through the whole app.</p>
         </div>
 
-        {/* sticky chapter tabs */}
-        <div className="sticky top-[84px] z-30 mt-10 flex justify-center">
-          <div className="hide-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-full border border-white/[0.08] bg-[#0c0d10]/85 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_10px_30px_rgb(0_0_0/0.5)] backdrop-blur-md" role="tablist" aria-label="Walkthrough steps">
+        <div className="sticky top-[86px] z-30 mt-10 flex justify-center">
+          <div className="hide-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-full border border-white/[0.09] bg-[#0c0d10]/85 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_10px_30px_rgb(0_0_0/0.5)] backdrop-blur-md" role="tablist" aria-label="Walkthrough steps">
             {CHAPTERS.map((c, i) => (
-              <button key={c.tab} role="tab" aria-selected={active === i} onClick={() => jump(i)} className={cx("relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] transition-colors duration-200", active === i ? "text-white" : "text-white/50 hover:text-white/80")}>
-                {active === i && <motion.span layoutId="journey-tab" className="absolute inset-0 rounded-full bg-white/[0.09] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]" transition={{ duration: 0.35, ease: EASE }} />}
+              <button key={c.tab} role="tab" aria-selected={active === i} onClick={() => jump(i)} className={cx("relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[0.8125rem] transition-colors duration-200", active === i ? "text-white" : "text-white/50 hover:text-white/80")}>
+                {active === i && <motion.span layoutId="journey-tab" className="absolute inset-0 rounded-full bg-white/[0.09] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" transition={{ duration: 0.35, ease: EASE }} />}
                 <span className="relative" aria-hidden>{c.icon}</span>
                 <span className="relative">{c.tab}</span>
               </button>
@@ -751,11 +510,11 @@ export function Journey() {
           </div>
         </div>
 
-        <div className="mx-auto mt-8 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] lg:gap-14">
+        <div className="mx-auto mt-6 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-14">
           <div>
             {CHAPTERS.map((c, i) => (
-              <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[78vh] flex-col justify-center py-10 lg:min-h-[640px]">
-                <div className={cx("transition-opacity duration-500", active === i ? "opacity-100" : "lg:opacity-30")}>
+              <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[70vh] flex-col justify-center py-10 lg:min-h-[640px]">
+                <div className={cx("transition-opacity duration-500", active === i ? "opacity-100" : "lg:opacity-25")}>
                   <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
                     <span aria-hidden>{c.icon}</span>
                     Step {i + 1} · {c.who}
@@ -771,7 +530,7 @@ export function Journey() {
                       </div>
                     </div>
                     <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5">
-                      <Undo2 size={15} className="mt-0.5 rotate-180 text-white/40" aria-hidden />
+                      <Vault size={15} className="mt-0.5 text-white/40" aria-hidden />
                       <div>
                         <dt className="text-white">On-chain</dt>
                         <dd className="mt-0.5 text-white/50">{c.chain}</dd>
@@ -779,7 +538,6 @@ export function Journey() {
                     </div>
                   </dl>
                 </div>
-                {/* phones and tablets: the stage sits under its own chapter */}
                 <div className="mt-8 lg:hidden">
                   <Stage i={i} playing={visible && active === i} />
                 </div>
@@ -787,9 +545,9 @@ export function Journey() {
             ))}
           </div>
           <div className="hidden lg:block">
-            <div className="sticky top-[170px]">
+            <div className="sticky top-[150px]">
               <Stage i={active} playing={visible} />
-              <p className="mt-4 text-center text-xs text-white/35">Simulation with example values. The real app runs the same steps against GitHub and the escrow.</p>
+              <p className="mt-4 text-center text-xs text-white/35">Step {active + 1}: the same steps you take in the real app. Example values.</p>
             </div>
           </div>
         </div>
