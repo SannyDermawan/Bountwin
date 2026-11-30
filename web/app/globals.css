@@ -271,3 +271,16 @@ p { text-wrap: pretty; }
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: none; }
 }
+
+/* App entrance: the header settles in once, then each page's blocks rise in a short stagger */
+@keyframes app-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes header-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.app-header-in { animation: header-in 0.5s var(--ease-out-quint) both; }
+.app-enter > *:not(:only-child), .app-enter > :only-child > * { animation: app-in 0.55s var(--ease-out-quint) both; }
+.app-enter > *:nth-child(2), .app-enter > :only-child > *:nth-child(2) { animation-delay: 70ms; }
+.app-enter > *:nth-child(3), .app-enter > :only-child > *:nth-child(3) { animation-delay: 140ms; }
+.app-enter > *:nth-child(4), .app-enter > :only-child > *:nth-child(4) { animation-delay: 210ms; }
+.app-enter > *:nth-child(n + 5), .app-enter > :only-child > *:nth-child(n + 5) { animation-delay: 260ms; }
+@media (prefers-reduced-motion: reduce) {
+  .app-header-in, .app-enter > *, .app-enter > :only-child > * { animation: none; }
+}

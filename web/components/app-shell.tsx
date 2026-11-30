@@ -192,7 +192,7 @@ export function AppHeader() {
   const path = usePathname();
   const { error, setError } = useApp();
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-[rgb(7_8_10/0.82)] backdrop-blur-md">
+    <header className="app-header-in sticky top-0 z-40 border-b border-line bg-[rgb(7_8_10/0.82)] backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-1.5 px-4 sm:gap-4 sm:px-6">
         <Link href="/" aria-label="Bountwin home" className="rounded-md py-1">
           <Logo />

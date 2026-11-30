@@ -8,13 +8,13 @@ import type { Tone } from "@/lib/types";
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export { cx };
 
-/** The mark is the product: one bar split 20 / 80. */
+/** The mark is the product: one bar split 20 / 80, the small share drawn open until it is paid. */
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2 font-semibold leading-none tracking-[-0.01em]", className)}>
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
-        <rect x="1" y="5" width="5" height="12" rx="2" fill="#83E9BC" />
-        <rect x="8" y="5" width="13" height="12" rx="2" fill="#F3F5F7" />
+        <rect x="1.75" y="5.75" width="3.5" height="10.5" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <rect x="8" y="5" width="13" height="12" rx="2" fill="currentColor" />
       </svg>
       Bountwin
     </span>
