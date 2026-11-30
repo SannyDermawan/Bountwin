@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Deploy BountwinEscrow to QDay Aevum testnet (chain 44005) against the official tUSD8.
-# Usage: DEPLOYER_KEY=0x... ./scripts/deploy-aevum.sh
+# Usage: ./scripts/deploy-aevum.sh   (reads DEPLOYER_KEY from the root .env, or pass it inline)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RPC=https://rpc-test.qday.info
 TOKEN=0x456569838f1d43009A91ebA4263147Afd7233483
+# Testnet wallets live in the gitignored root .env (DEPLOYER_KEY=...)
+if [ -z "${DEPLOYER_KEY:-}" ] && [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
 : "${DEPLOYER_KEY:?Set DEPLOYER_KEY to a wallet funded with tQDAY from https://faucet.qday.info}"
 
 # Pre-flight checks from the PRD: chain id, token bytecode, decimals, gas balance.
