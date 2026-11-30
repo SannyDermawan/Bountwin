@@ -772,7 +772,7 @@ export function Journey() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <section id="demo" ref={section} className="relative scroll-mt-20 px-4 pt-28 sm:px-6 lg:pt-48">
+      <section id="demo" ref={section} className="relative scroll-mt-20 px-4 pt-20 sm:px-6 lg:pt-28">
         <div className="text-center">
           <h2 className="rc-section-title">From sign-in to settled, in six steps</h2>
           <p className="rc-section-sub">Scroll to watch one bounty go through the real app</p>
@@ -793,7 +793,7 @@ export function Journey() {
         <div className="mx-auto mt-6 grid max-w-[1160px] grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.62fr)_minmax(0,1.38fr)] lg:gap-14">
           <div>
             {CHAPTERS.map((c, i) => (
-              <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[70vh] flex-col justify-center py-10 lg:min-h-[78vh]">
+              <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[56vh] flex-col justify-center py-8 lg:min-h-[62vh]">
                 <div className={cx("transition-opacity duration-500", active === i ? "opacity-100" : "lg:opacity-25")}>
                   <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
                     <span aria-hidden>{c.icon}</span>

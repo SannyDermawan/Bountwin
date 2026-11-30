@@ -63,7 +63,7 @@ function FooterLink({ l }: { l: L }) {
 export function Footer() {
   const contract = chain.escrow ? explorerAddress(chain.escrow) : null;
   return (
-    <footer className="mx-auto mt-24 w-full max-w-[1200px] px-4 pb-14 sm:px-6">
+    <footer className="mx-auto mt-16 w-full max-w-[1200px] px-4 pb-14 sm:px-6">
       <div className="border-t border-white/[0.08] pt-14">
         <div className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,2fr)] lg:gap-0">
           {/* identity + receipt */}

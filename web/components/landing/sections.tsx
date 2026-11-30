@@ -40,7 +40,7 @@ export function Checks() {
   const sc = SCENARIOS[n];
   const failing = Object.values(sc.rows).filter(([s]) => s !== "ok").length;
   return (
-    <section id="checks" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-28 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-40">
+    <section id="checks" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-20">
       <div>
         <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Five checks before any payout</h2>
         <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
@@ -116,12 +116,12 @@ function ShareRow({ login, role, amount, status }: { login: string; role: string
 
 export function Proof() {
   return (
-    <section id="proof" className="mx-auto max-w-5xl scroll-mt-24 px-4 py-28 sm:px-6 lg:py-40">
+    <section id="proof" className="mx-auto max-w-5xl scroll-mt-24 px-4 py-16 sm:px-6 lg:py-20">
       <div className="text-center">
         <h2 className="rc-section-title">Proof anyone can open</h2>
         <p className="rc-section-sub">Every bounty has a public, read-only page. No wallet needed</p>
       </div>
-      <div className="rc-bento mt-14 overflow-hidden">
+      <div className="rc-bento mt-10 overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/[0.07] px-5 py-4">
           <span className="text-sm text-text">ledger-kit #42 · CSV export rounds JPY totals</span>
           <Pill tone="blue" icon={<Lock size={12} aria-hidden />}>Funded</Pill>
@@ -181,7 +181,7 @@ export function ContractSection() {
   const source = repoUrl ? `${repoUrl}/blob/main/contracts/src/BountwinEscrow.sol` : null;
   const onExplorer = chain.escrow ? explorerAddress(chain.escrow) : null;
   return (
-    <section id="contract" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-28 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-40">
+    <section id="contract" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-20">
       <div>
         <h2 className="text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-text">Four functions, no admin</h2>
         <p className="mt-3 max-w-sm text-[0.9375rem] leading-relaxed text-muted">
@@ -246,11 +246,11 @@ export function Faq() {
   const [open, setOpen] = useState<number | null>(0);
   const base = useId();
   return (
-    <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 py-28 sm:px-6 lg:py-32">
+    <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 py-16 sm:px-6 lg:py-20">
       <div className="text-center">
         <h2 className="rc-section-title">Questions, answered</h2>
       </div>
-      <ul className="mt-12 grid gap-2">
+      <ul className="mt-8 grid gap-2">
         {FAQ.map((f, i) => {
           const on = open === i;
           return (
