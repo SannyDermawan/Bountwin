@@ -1,183 +1,155 @@
-# Bountwin
+<div align="center">
+  <img src="docs/readme/icon.svg" alt="Bountwin" width="84">
+  <h1>Bountwin</h1>
+  <p><strong>One GitHub issue. Two payouts.</strong></p>
+  <p>Fund an issue once in a tUSD8 escrow on QDay Aevum. An accepted review pays the reviewer, a merged fix pays the developer, and each share unlocks on its own.</p>
+  <p>
+    <a href="https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414"><strong>Escrow on Aevum</strong></a>
+    &nbsp;|&nbsp;
+    <a href="#on-chain-proof"><strong>On-chain proof</strong></a>
+    &nbsp;|&nbsp;
+    <a href="contracts/src/BountwinEscrow.sol"><strong>Contract</strong></a>
+    &nbsp;|&nbsp;
+    <a href="#try-it-in-two-minutes"><strong>Try it</strong></a>
+    &nbsp;|&nbsp;
+    <a href="docs/TECHNICAL.md"><strong>Technical notes</strong></a>
+  </p>
+  <p>
+    <img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity_0.8.28-363636?style=for-the-badge&logo=solidity&logoColor=white">
+    <img alt="Foundry 17 tests" src="https://img.shields.io/badge/Foundry_17_tests-F2682D?style=for-the-badge">
+    <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white">
+    <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
+    <img alt="viem" src="https://img.shields.io/badge/viem-1E1E1E?style=for-the-badge">
+    <img alt="QDay Aevum 44005" src="https://img.shields.io/badge/QDay_Aevum-44005-0B0B0B?style=for-the-badge">
+    <img alt="tUSD8" src="https://img.shields.io/badge/Payout-tUSD8-2B7A5F?style=for-the-badge">
+    <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge"></a>
+  </p>
+</div>
 
-**One GitHub issue. Two payouts.** A maintainer funds an issue once in a stablecoin escrow on the QDay Aevum testnet and splits it in two: an accepted review pays the **reviewer**, a merged and confirmed fix pays the **developer**. Each share unlocks on its own.
+<img src="docs/readme/landing.jpg" alt="Bountwin landing page: One issue. Two payouts." width="100%">
 
-Built for [Aevum Builder Challenge #1](https://dorahacks.io/hackathon/qday/detail) (stablecoin payments on Aevum with tUSD8).
+<img src="docs/readme/demo.gif" alt="Walkthrough in the real app screens: sign in and link a wallet, create a bounty, both contributors accept, fund the escrow, pay the reviewer, merge and pay the developer" width="100%">
 
-| | |
+| Live on QDay Aevum | Tested | Pays the review, not only the fix |
+|---|---|---|
+| [`BountwinEscrow`](https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414) holds the official tUSD8, and one bounty was settled end to end on chain ([proof](#on-chain-proof)) | 17 Foundry tests including a fuzzed invariant, unit tests for money and terms hashing, and Playwright E2E for the full three-role flow | A careful review that asks for changes is paid while the developer's share stays locked until the PR merges |
+
+Open-source bounties pay one person for "the fix". The review that found the bug, or proved the fix works, is unpaid, so reviewers stop showing up. Bountwin splits one bounty into two shares held by a single escrow contract. The maintainer funds it once, GitHub supplies the evidence, and the maintainer signs each payout from their own wallet. Every bounty gets a public page anyone can open.
+
+| Deployment | |
 |---|---|
-| Network | QDay Aevum Testnet · chain `44005` (`0xABE5`) · gas `tQDAY` |
-| Payout token | tUSD8 (6 decimals) `0x456569838f1d43009A91ebA4263147Afd7233483` |
-| Escrow | [`0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414`](https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414) · start block `4547770` · [`deployments/aevum.json`](deployments/aevum.json) |
-| Explorer | https://explorer-test.qday.info |
+| Network | QDay Aevum Testnet · chain `44005` · gas `tQDAY` |
+| Escrow | [`0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414`](https://explorer-test.qday.info/address/0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414) |
+| Deploy transaction | [`0xe34f7890…29287181`](https://explorer-test.qday.info/tx/0xe34f78904dbb4756d3b68a54b1a51d66f20a082b5e3e287fcafdf44f29287181) · block `4547770` |
+| Payout token | tUSD8, 6 decimals, [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
+| Compiler | Solidity `0.8.28`, EVM `cancun`, optimizer 200 runs, OpenZeppelin 5.1 |
+| Record | [`deployments/aevum.json`](deployments/aevum.json) |
 
-## On-chain proof (QDay Aevum)
+---
 
-One bounty of **1.00 tUSD8** (reviewer 20%, developer 80%) run through the app end to end on Aevum: three separate wallets, fund, reviewer paid while the developer share stayed locked, then the developer paid after the merge. Every receipt has `status 1`.
+## The problem
+
+- **Reviews are unpaid work.** Bounty platforms pay for the merged fix. The reviewer who reproduced the bug or tested the fix gets nothing.
+- **Paying both by hand is messy.** Two transfers, two people to trust, and no shared record of who was owed what.
+- **Escrow apps cannot read GitHub.** A contract has no idea whether a PR merged or a review is still valid, so naive designs either trust a server or move money on the wrong signal.
+
+## The solution
+
+| Problem | How Bountwin handles it |
+|---|---|
+| Two people, one bounty | The total is split at funding (default 20% reviewer, 80% developer) and both recipients are fixed in the escrow |
+| Paying for a review | The maintainer can accept a review, even one that requests changes, and release only the reviewer share |
+| Is the evidence real | Before any payout the server re-reads GitHub: PR author, repository, base branch, issue link, review commit, merge. A failed check names the field and nothing is signed |
+| Who moves money | Only the funder, from their own wallet, once per share, before expiry. A merge on its own moves nothing |
+| Money stuck forever | At or after expiry anyone can call `refundExpired`, and unpaid shares go back to the funder only |
+| Can I trust the page | Balances are read from the contract, not the database. Every payout links to its transaction |
+
+## How it works
+
+1. **Sign in and prove the wallet.** GitHub OAuth, then a one-time signed message (domain, chain, nonce, expiry) links the wallet.
+2. **Create the bounty.** Repo, issue, base branch, acceptance criteria, both contributors and their wallets, total, split and expiry. Drafts are free and versioned.
+3. **Both contributors accept** the exact terms version. Any edit resets both acceptances.
+4. **Fund.** Approve tUSD8, then `fund()` stores both recipients, amounts, expiry and the terms hash.
+5. **Pay the review.** The reviewer attaches a GitHub review with test steps. After a fresh check the maintainer signs `releaseReview`.
+6. **Pay the fix.** When GitHub reports the matching PR merged, the maintainer signs `releaseDeveloper`. The bounty page stays public as the receipt.
+
+```mermaid
+flowchart LR
+  D[Draft] -->|both accept| R[Ready]
+  R -->|fund| F[Funded]
+  F -->|releaseReview| P1[Reviewer paid]
+  F -->|releaseDeveloper| P2[Developer paid]
+  P1 --> S[Settled]
+  P2 --> S
+  F -->|expiry, anyone| X[Unpaid shares refunded to funder]
+```
+
+## On-chain proof
+
+One bounty of **1.00 tUSD8** run through the app on Aevum with three separate wallets: funded, reviewer paid while the developer share stayed locked, then developer paid after the merge. Every receipt has `status 1`.
 
 | Step | Transaction | Block |
 |---|---|---|
-| Deploy `BountwinEscrow` | [`0xe34f7890…29287181`](https://explorer-test.qday.info/tx/0xe34f78904dbb4756d3b68a54b1a51d66f20a082b5e3e287fcafdf44f29287181) | 4547770 |
 | `fund` 1.00 tUSD8 | [`0x7596c5c8…4c069708`](https://explorer-test.qday.info/tx/0x7596c5c8d20414673417780c8b666a2c81f6fe1fc11f9ba622c677214c069708) | 4548002 |
 | `releaseReview` 0.20 to the reviewer | [`0x7ca17c6b…3712c93d`](https://explorer-test.qday.info/tx/0x7ca17c6bdba19b06da547becc20f5d9d7060d128cc4fc0c1b24694c93712c93d) | 4548009 |
 | `releaseDeveloper` 0.80 to the developer | [`0xa4c0c2d3…5e01ffdd`](https://explorer-test.qday.info/tx/0xa4c0c2d3e8bbf65b4ee341ceb8a4528c650df9fb31eab1209837b6375e01ffdd) | 4548016 |
 
-Balances after the run, read from tUSD8: reviewer `0xA20E…f5Cb` 0.20, developer `0xF95E…1346` 0.80, escrow 0.00. Funded 1.00 = paid 1.00 + locked 0 + refunded 0. (The faucet hands out a few tUSD8 per day, which is why the testnet bounty is 1.00 rather than the 100 used in the local demo.)
+Balances afterwards, read from tUSD8: reviewer 0.20, developer 0.80, escrow 0.00. Funded 1.00 = paid 1.00 + locked 0 + refunded 0.
 
-## The problem
+| The settled bounty on Aevum | Explore |
+|---|---|
+| <img src="docs/readme/bounty.jpg" alt="Public bounty page on QDay Aevum: 1.00 tUSD8 funded, reviewer and developer both paid, with payout transaction links" width="100%"> | <img src="docs/readme/explore.jpg" alt="Explore page listing bounties with each share and its status" width="100%"> |
+| Read from the escrow: total, paid, remaining and refunded, plus each share with its payout transaction. | Every bounty, who gets paid for what, and how much is still locked. Read-only for visitors. |
 
-Open-source bounties pay one person for "the fix". The review that found the bug, or proved the fix works, is unpaid, and reviewers stop showing up. Bountwin pays both, independently: a useful review can be paid **even if the code still needs changes**, while the developer's share stays locked until the PR is merged.
+## Trust model
 
-## How it works
+- The contract **cannot read GitHub**. It stores the hash of the evidence the funder approved with each payout.
+- Only the funder can release. Each share pays once, only to the stored address, only before expiry.
+- There is no admin key and no withdrawal path. Fee-on-transfer tokens are rejected by checking the balance change.
+- Invariant per bounty, fuzz-tested: `funded = developerPaid + reviewerPaid + locked + refunded`.
 
-1. **Set up** – the maintainer signs in with GitHub, connects a wallet and proves control with a one-time signed nonce (domain, chain, expiry).
-2. **Agree and fund** – the maintainer drafts the bounty (repo, issue, base branch, acceptance criteria, both contributors' GitHub accounts and wallets, total, reviewer %, UTC expiry). Both contributors accept the exact terms version; any edit resets both. The maintainer approves the allowance and calls `fund`.
-3. **Submit and review** – the developer links an open PR (author, repo, base branch and issue reference are checked). The reviewer attaches a GitHub review (Approve / Request changes) with test steps, actual and expected results.
-4. **Pay the review** – after a fresh GitHub check (not dismissed, not stale), the maintainer signs `releaseReview`.
-5. **Pay the developer** – when GitHub reports the matching PR merged, the maintainer signs `releaseDeveloper`. The merge alone never moves money.
-6. **Share the proof** – `/app/bounties/[id]` is public and read-only: who was paid, review and code status, remaining balance, links to issue, PR and transactions.
+## Try it in two minutes
 
-Example state after the review: *Budi · Review accepted · 20 tUSD8 paid. Andi · Changes requested · 80 tUSD8 locked. Next action: Waiting for the developer to update the PR.*
-
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Browser
-    UI[Next.js UI] -- signs txs --> W[(MetaMask)]
-  end
-  UI -- REST, HttpOnly session --> API[Next.js route handlers]
-  API -- OAuth + REST sync --> GH[(GitHub)]
-  API -- SQLite + migrations --> DB[(bountwin.db)]
-  API -- readContract, getLogs, receipts --> RPC[(QDay Aevum RPC)]
-  W -- fund / release / refund --> ESC[BountwinEscrow]
-  ESC -- SafeERC20 --> TOK[tUSD8]
-  RPC --- ESC
-```
-
-- **Contract** (`contracts/src/BountwinEscrow.sol`): one immutable ERC-20, SafeERC20, `ReentrancyGuard`, checks-effects-interactions, rejects fee-on-transfer tokens by balance delta. No admin, no withdrawal path.
-- **Server** (`web/lib/server/*`): GitHub OAuth, session cookies, SIWE-style wallet binding, versioned drafts with optimistic locking, PR/review verification, release preparation (evidence hashes), event indexer with checkpoint + block-hash reorg rewind, receipt reconciliation.
-- **Client** (`web/components/*`): Explore, My work (filters: Needs my review / Needs revision / Awaiting my approval), 3-step create/edit wizard, bounty detail with role-specific actions, Pending → Paid only after the receipt.
-
-### Source of truth
-
-GitHub supplies the evidence; the **contract** decides balances and recipients; the maintainer authorises each payout from their wallet. Balances on the detail page are read directly from the contract (`getBounty`, `totals`), not from the database. Sync from GitHub and from chain events is idempotent and can be repeated.
-
-### Trust model (also shown in the UI)
-
-- The contract **cannot read GitHub**. It stores the digest of the evidence the funder approved (`evidenceHash`, `mergeEvidenceHash`).
-- Only the funder can release; each share can be paid once, only to the stored address, only while `block.timestamp < expiresAt`.
-- At or after expiry **anyone** can call `refundExpired`; unpaid shares always go back to the funder. Evidence not approved before expiry does not block the refund (the UI warns 48 h ahead).
-- Invariant per bounty: `funded = developerPaid + reviewerPaid + locked + refunded` (fuzz-tested).
-
-### Money rules
-
-Integers with 6 decimals and `bigint` end to end. `reviewerAmount = floor(total × reviewerBps / 10000)`, `developerAmount = total − reviewerAmount`. Rejected: zero values, excess precision, zero address, duplicate roles, reused IDs, a zero share, past expiry. The funding ID and terms hash are identical in the preview, the contract call and the database (`web/lib/terms.ts`).
-
-## Contract interface
-
-```solidity
-fund(bytes32 id, bytes32 termsHash, address developer, address reviewer, uint256 total, uint16 reviewerBps, uint64 expiresAt)
-releaseReview(bytes32 id, bytes32 evidenceHash)            // funder only, once, before expiry
-releaseDeveloper(bytes32 id, bytes32 mergeEvidenceHash)    // funder only, once, before expiry
-refundExpired(bytes32 id)                                  // anyone, at/after expiry, to funder
-getBounty(bytes32 id) / totals(bytes32 id)                 // views
-events: Funded, ReviewReleased, DeveloperReleased, Refunded (indexed by id)
-```
-
-## Run it locally (localhost demo)
-
-Requirements: Node 24+, Foundry.
+Requirements: Node 24+ and Foundry.
 
 ```bash
 git clone --recursive https://github.com/SannyDermawan/Bountwin && cd Bountwin
 cd web && npm ci && cd ..
-./scripts/dev-local.sh          # starts Anvil, deploys MockUSD8 + escrow, writes web/.env.local, runs next dev
+./scripts/dev-local.sh      # Anvil + mock tUSD8 + escrow + fixture GitHub, then http://localhost:3000
 ```
 
-Open http://localhost:3000. In the app use the account menu to sign in as **Maya (maintainer)**, **Andi (developer)** or **Budi (reviewer)**; each persona gets a local Anvil wallet and links it by signature. On a funded bounty, the dashed **Simulated GitHub** panel stands in for github.com (open PR, review, push commit, dismiss, merge).
+In the app, open the account menu and sign in as **Maya** (maintainer), **Andi** (developer) or **Budi** (reviewer). Each one gets a local wallet. Create a bounty as Maya, accept it as Andi and Budi, fund it as Maya, then use the dashed **Simulated GitHub** panel on the bounty page to open a PR, review, push a commit or merge. Things worth trying: a PR to the wrong branch, a review that goes stale after a new commit, and a release after expiry. Each one is rejected with the reason.
 
-### Local demo vs. testnet deployment
+To run the same flow against the deployed Aevum escrow with your own testnet wallets, see [rehearse on Aevum](docs/TECHNICAL.md#rehearse-on-aevum-from-localhost).
 
-| | Local demo | Aevum deployment |
-|---|---|---|
-| Chain | Anvil 31337, MockUSD8 (6 decimals) | QDay Aevum 44005, official tUSD8 |
-| Wallet | built-in Anvil test keys | MetaMask (switch/add network prompt) |
-| GitHub | fixture GitHub + demo personas (`GITHUB_MODE=fixture`) | GitHub OAuth App + REST (`GITHUB_MODE=live`) |
-| Explorer links | none (local) | explorer-test.qday.info |
-
-## Deploy to Aevum
-
-```bash
-# 1. Put a testnet deployer key in the gitignored root .env (DEPLOYER_KEY=0x...) and fund it with tQDAY
-#    (and tUSD8 for funding bounties) from https://faucet.qday.info or the QDay Discord /faucet command
-./scripts/deploy-aevum.sh
-#    checks eth_chainId = 44005, tUSD8 bytecode and decimals() = 6, gas balance; deploys; writes deployments/aevum.json
-# 2. Configure the web app (see web/.env.example) and deploy it, e.g. with Docker:
-docker build -t bountwin web --build-arg NEXT_PUBLIC_ESCROW_ADDRESS=0x... --build-arg NEXT_PUBLIC_ESCROW_START_BLOCK=...
-docker run -p 3000:3000 -v bountwin-data:/data --env-file web/.env.production bountwin
-```
-
-GitHub OAuth App callback URL: `https://<your-host>/api/auth/github/callback`.
-
-### Rehearse on Aevum from localhost
-
-`./scripts/rehearse-aevum.sh` runs the app against the deployed Aevum escrow and the real tUSD8, with fixture GitHub and the three testnet wallets from the root `.env` (`DEPLOYER_KEY`, `DEVELOPER_KEY`, `REVIEWER_KEY`) as Maya, Andi and Budi. The proof above came from:
-
-```bash
-./scripts/rehearse-aevum.sh &                                   # app on http://localhost:3000, Aevum mode
-cd web && E2E_DEVELOPER=0x… E2E_REVIEWER=0x… E2E_TOTAL=1 npx playwright test -g "main demo"
-```
-
-The rehearsal inlines those testnet keys into the browser bundle, so it is for localhost only; a hosted deploy uses MetaMask and GitHub OAuth.
-
-## Environment variables
-
-See [`web/.env.example`](web/.env.example). Public (`NEXT_PUBLIC_*`): `CHAIN`, `RPC_URL`, `ESCROW_ADDRESS`, `ESCROW_START_BLOCK`, `TOKEN_ADDRESS` (local only), `DEMO_WALLETS` (local only), `REPO_URL`. Server only: `GITHUB_MODE`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `DATA_DIR`. Secrets and access tokens never reach the browser.
-
-## API
-
-Public: `GET /api/bounties`, `GET /api/bounties/:id` (syncs GitHub + chain, returns the public view).
-Protected (session cookie + same-origin check; role, wallet and repo permission re-checked server-side):
-
-```http
-POST   /api/bounties                     create draft
-PATCH  /api/bounties/:id                 update draft  { ...draft, version }   -> 409 if someone else changed it
-DELETE /api/bounties/:id                 cancel draft
-POST   /api/bounties/:id/accept          { version }
-POST   /api/bounties/:id/fund            { version }      -> { fundingId, termsHash, developer, reviewer, total, reviewerBps, expiresAt }
-POST   /api/bounties/:id/pr              { number }       -> 400 with field: repo | author | branch | issue | state
-POST   /api/bounties/:id/review          { reviewId, testSteps, actualResult, expectedResult }
-POST   /api/bounties/:id/release         { kind: "review" | "developer" } -> { evidenceHash }   (fresh GitHub sync first)
-POST   /api/bounties/:id/tx              { kind, hash }   records Pending; receipts reconcile on sync
-POST   /api/wallet/challenge | /api/wallet/verify
-```
-
-Data model (SQLite, `web/lib/server/db.ts`, versioned migrations, unique constraints): `users(github_id)`, `wallet_bindings(user, address, chain)`, `bounties(id, repo_id, issue_no, base_branch, roles, version, terms_hash, total_units, reviewer_bps, expires_at)`, `acceptances(bounty, role, version)`, `pull_requests(repo_id, number, author_id, head_sha, merged_at)`, `reviews(github_review_id, commit_sha, outcome)`, `chain_events(chain, tx_hash, log_index, block_hash)`, `sync_checkpoints`, `txs`, `activity`.
-
-## Tests (actual results)
+## Tests
 
 | Suite | Command | Result |
 |---|---|---|
-| Contract (Foundry 1.5.1, 1024 fuzz runs) | `cd contracts && forge test` | **17 passed**, 0 failed |
-| Unit (money, split, terms hash) | `cd web && npm test` | **6 passed** |
-| Typecheck / lint | `npm run typecheck && npm run lint` | clean |
-| E2E (Playwright, against the local stack) | `cd web && npm run e2e` | **3 passed**: landing, 404, full three-role flow (fund 100 → review paid 20 with 80 locked → developer paid 80, visitor read-only after reload) |
-| Production build | `cd web && npm run build` | success |
+| Contract, 1024 fuzz runs | `cd contracts && forge test` | 17 passed |
+| Unit: money, split, terms hash | `cd web && npm test` | 6 passed |
+| E2E: landing, 404, full three-role flow | `cd web && npm run e2e` | 3 passed |
+| Same E2E flow on QDay Aevum | see [proof](#on-chain-proof) | settled, 3 receipts |
 
-Contract tests cover funding validation, independent payouts in either order, rounding, expiry (no release at/after expiry, partial refund 20 paid / 80 refunded / 0 locked), authorization, one-time payment, isolation between bounties, fee-on-transfer rejection, events, and the fuzzed invariant.
+Contract tests cover funding validation, payouts in either order, rounding, expiry with partial refund, authorization, one-time payment, isolation between bounties, fee-on-transfer rejection and events. Gas medians: `fund` 179,755 · `releaseReview` 69,945 · `releaseDeveloper` 72,000 · `refundExpired` 47,333.
 
-Manually verified in the browser on Anvil: the main demo flow, wrong-branch PR rejected with the field named, stale review (new commit) rejected before payout, release after expiry rejected, refund triggered by a non-funder, duplicate issue rejected, >6 decimals rejected, stale terms version rejected, 360 px layout, reduced motion.
+## Under the hood
 
-Gas (Foundry report, median): `fund` 179,755 · `releaseReview` 69,945 · `releaseDeveloper` 72,000 · `refundExpired` 47,333.
+| Part | What it is |
+|---|---|
+| [`contracts/`](contracts/) | `BountwinEscrow.sol`: one immutable ERC-20, SafeERC20, reentrancy guard, four functions |
+| [`web/lib/server/`](web/lib/server/) | GitHub OAuth and checks, wallet binding, versioned drafts, release preparation, event indexer with reorg rewind |
+| [`web/components/`](web/components/) | Explore, My work, create wizard, bounty page with role-specific actions; Pending becomes Paid only after the receipt |
+| [`scripts/`](scripts/) | Local demo, Aevum deploy with preflight checks, Aevum rehearsal |
 
-## Known constraints and roadmap
+Architecture, API, data model and environment variables are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
-- MVP pairs one maintainer, one developer and one reviewer per bounty; public repositories only; no platform fee, arbitration or marketplace.
-- The contract trusts the funder's judgement of GitHub evidence by design; a future version could add an attestation from a GitHub App or agent-signed evidence.
-- GitHub webhooks are optional; manual and on-view sync are implemented.
-- Roadmap: multi-reviewer splits, scoped session keys for maintainers, mainnet tUSD8 at QDay launch.
+## Limitations and next steps
 
-## Credits
+- One maintainer, one developer and one reviewer per bounty; public repositories only; no platform fee.
+- The contract trusts the funder's judgement of GitHub evidence by design. A GitHub App attestation could remove that trust later.
+- Next: multiple reviewers per bounty, webhooks instead of on-view sync, and mainnet tUSD8 when QDay launches.
 
-Next.js, React, Tailwind CSS, viem, motion, lucide-react, OpenZeppelin Contracts, Foundry (forge-std), Vitest, Playwright, Geist font. QDay Aevum testnet and tUSD8 by QDay. MIT license.
+## License
+
+MIT. Built for the [Aevum Builder Challenge #1](https://dorahacks.io/hackathon/qday/detail) on QDay.

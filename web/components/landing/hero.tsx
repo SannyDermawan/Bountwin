@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Wallet } from "lucide-react";
+import { AnchorLink } from "./nav";
 import { Stripes } from "./stripes";
 
 export function Hero() {
@@ -22,9 +23,9 @@ export function Hero() {
           <Link href="/app" className="btn btn-light h-9 px-3.5">
             <Wallet size={15} aria-hidden /> Explore bounties
           </Link>
-          <a href="#demo" className="btn h-9 px-3.5 text-text/90 hover:text-white">
-            Try the demo <ArrowRight size={14} aria-hidden />
-          </a>
+          <AnchorLink href="#demo" className="btn h-9 px-3.5 text-text/90 hover:text-white">
+            See how it works <ArrowRight size={14} aria-hidden />
+          </AnchorLink>
         </div>
         <p className="font-mono text-xs text-white/60 mix-blend-plus-lighter">QDay Aevum testnet · tUSD8 · Chain 44005</p>
       </div>

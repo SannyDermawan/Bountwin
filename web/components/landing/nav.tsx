@@ -14,7 +14,7 @@ const LINKS = [
 const NAV_CLEARANCE = 116; // capsule (16 top + 58 tall) plus breathing room
 
 /** Scrolls so the section's content (not its padding) starts just below the capsule. */
-function goTo(e: MouseEvent<HTMLAnchorElement>, href: string) {
+export function goTo(e: MouseEvent<HTMLAnchorElement>, href: string) {
   const el = document.querySelector<HTMLElement>(href);
   if (!el) return;
   e.preventDefault();
@@ -46,7 +46,7 @@ export function SiteNav() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
+    <header className="sticky top-0 z-40 h-[80px] px-3 pt-3 sm:h-[84px] sm:px-4 sm:pt-4">
       <nav
         aria-label="Main"
         className={cx(
@@ -92,5 +92,14 @@ export function SiteNav() {
         </div>
       </nav>
     </header>
+  );
+}
+
+/** In-page link that lands exactly like the navbar links (content just below the capsule). */
+export function AnchorLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  return (
+    <a href={href} onClick={(e) => goTo(e, href)} className={className}>
+      {children}
+    </a>
   );
 }
