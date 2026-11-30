@@ -20,7 +20,7 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 const PEOPLE = {
   maya: { login: "maya-maintainer", wallet: "0x7099…79C8" },
   andi: { login: "andi-dev", wallet: "0x3C44…93BC" },
-  budi: { login: "budi-review", wallet: "0x90F7…b906" },
+  budi: { login: "repro-agent", wallet: "0x5732…1716" },
 };
 type Who = keyof typeof PEOPLE;
 
@@ -67,8 +67,8 @@ const CHAPTERS: Chapter[] = [
   {
     tab: "Create", icon: <FilePlus2 size={14} />, who: "Maintainer",
     title: "Turn an issue into a bounty",
-    body: "Pick a public repo you maintain, the issue, the two people and the split. The default is 80/20.",
-    doing: "Choose ledger-kit #42, name @andi-dev and @budi-review with their wallets, set 100 tUSD8.",
+    body: "Pick the issue, the developer and the reviewer, and the test that proves the bug. The reviewer can be an AI agent.",
+    doing: "ledger-kit #42, @andi-dev and the agent @repro-agent, 100 tUSD8 paid on CI proof: tests/invoice-jpy.test.js must fail with 999 !== 1000.",
     chain: "Still nothing. A draft costs nothing and can be edited or cancelled.",
     start: { ...SIGNED, page: "new" },
     acts: [
@@ -81,8 +81,8 @@ const CHAPTERS: Chapter[] = [
   {
     tab: "Accept", icon: <Users size={14} />, who: "Developer + reviewer",
     title: "Both contributors agree first",
-    body: "Each contributor signs in, proves the named wallet and accepts the exact terms version.",
-    doing: "Andi accepts terms v1, then Budi does. Any edit to the draft would reset both.",
+    body: "Each contributor signs in, proves the named wallet and accepts the exact terms version, the test spec included.",
+    doing: "Andi accepts terms v1. The agent reads the terms and accepts on its own: work it can do, paid to its own wallet.",
     chain: "The terms hash both accepted is the one the escrow will store.",
     start: { ...DRAFT, user: "andi" },
     acts: [
@@ -93,37 +93,36 @@ const CHAPTERS: Chapter[] = [
   {
     tab: "Fund", icon: <Vault size={14} />, who: "Maintainer",
     title: "Lock 100 tUSD8 in escrow",
-    body: "Approve the allowance, then fund. Nothing shows as funded before the receipt confirms.",
-    doing: "Two wallet confirmations: approve, then fund with the agreed terms hash.",
-    chain: "fund() stores both recipients, both amounts and the expiry. Terms are now fixed.",
+    body: "One permit signature and one transaction. Nothing shows as funded before the receipt confirms.",
+    doing: "Sign a tUSD8 permit for exactly 100, then fundWithPermit with the agreed terms hash and attestor.",
+    chain: "The escrow stores both recipients, both amounts, the expiry and the attestor. Terms are now fixed.",
     start: { ...DRAFT, acc: [true, true] },
     acts: [
-      { target: "primary", sheet: { title: "Approve tUSD8", lines: [["Spender", "Escrow 0x5FC8…5707"], ["Amount", "100.00 tUSD8"]] }, tx: "0x41c2…a9e0", post: { allowance: true } },
-      { target: "primary", sheet: { title: "fund(…)", lines: [["Total", "100.00 tUSD8"], ["Split", "80 / 20"], ["Terms", "0xfd86…6524"]] }, tx: "0xe172…d744", post: { funded: true } },
+      { target: "primary", sheet: { title: "Permit tUSD8", lines: [["Spender", "Escrow 0x4Bca…5716"], ["Amount", "100.00 tUSD8"], ["Expires", "in 1 hour"]], cta: "Sign" }, tx: "0x5674…34e4", post: { allowance: true, funded: true } },
     ],
   },
   {
-    tab: "Review", icon: <MessageSquareCheck size={14} />, who: "Reviewer, then maintainer",
-    title: "A useful review gets paid",
-    body: "Budi asks for changes and records how he tested. That work is paid even though the code is not done.",
-    doing: "Budi attaches his GitHub review. Maya accepts it and signs the release.",
-    chain: "releaseReview() pays 20 to Budi. The developer's 80 stays locked.",
+    tab: "Prove", icon: <MessageSquareCheck size={14} />, who: "AI reviewer agent",
+    title: "An AI agent proves the bug",
+    body: "The agent writes the one test that reproduces the issue and opens a PR. CI shows it failing as agreed, so it is paid before any fix exists.",
+    doing: "repro-agent asks an LLM for the test, pushes it, and claims. CI fails with 999 !== 1000; the attestor signs; anyone relays it.",
+    chain: "releaseWithAttestation() pays 20 to the agent's wallet. The developer's 80 stays locked.",
     start: { ...DRAFT, user: "budi", acc: [true, true], allowance: true, funded: true },
     acts: [
       { target: "primary", post: { review: true } },
-      { pre: { user: "maya" }, target: "primary", sheet: { title: "releaseReview(…)", lines: [["To", "@budi-review"], ["Amount", "20.00 tUSD8"], ["Evidence", "0xc93e…41af"]] }, tx: "0xd6f9…d818", post: { revPaid: true } },
+      { target: "refresh", tx: "0x6dba…6d97", post: { revPaid: true } },
     ],
   },
   {
     tab: "Settle", icon: <GitMerge size={14} />, who: "Maintainer",
-    title: "Merge, release, share the proof",
-    body: "When GitHub confirms the merge, the maintainer releases the developer share. The page stays public.",
-    doing: "PR #57 merges on GitHub. Maya releases 80 to Andi and copies the proof link.",
-    chain: "releaseDeveloper() pays 80. Funded 100 = paid 100 + locked 0 + refunded 0.",
+    title: "Merge, same test passes, paid",
+    body: "When the fix merges, CI runs the agent's test on the merge commit. It passes, the attestor signs, the developer is paid. Nobody clicks release.",
+    doing: "Andi's PR keeps the agent's test byte for byte. It merges; CI passes; Maya copies the public proof link.",
+    chain: "releaseWithAttestation() pays 80. Funded 100 = paid 100 + locked 0 + refunded 0.",
     start: { ...DRAFT, acc: [true, true], allowance: true, funded: true, review: true, revPaid: true },
     acts: [
       { target: "refresh", post: { merged: true } },
-      { target: "primary", sheet: { title: "releaseDeveloper(…)", lines: [["To", "@andi-dev"], ["Amount", "80.00 tUSD8"], ["Merge", "a41d07e"]] }, tx: "0x228c…fbbb", post: { devPaid: true } },
+      { target: "refresh", tx: "0x9f03…73c7", post: { devPaid: true } },
       { target: "primary", post: { toast: true } },
     ],
   },
@@ -484,12 +483,11 @@ function Create({ s, reg }: { s: S; reg: Reg }) {
 function flow(a: App): { next: string; action: string | null; icon?: ReactNode } {
   const u = a.user;
   if (a.devPaid) return { next: "Both payouts are settled", action: "Copy proof link", icon: <Copy size={14} /> };
-  if (a.merged) return { next: "PR merged. Release the developer share", action: u === "maya" ? "Release 80.00" : null };
-  if (a.revPaid) return { next: "Waiting for the developer to update the PR", action: null };
-  if (a.review) return { next: "Review ready to approve", action: u === "maya" ? "Accept and pay 20.00" : null };
-  if (a.funded) return { next: "Waiting for the review", action: u === "budi" ? "Attach review" : null };
-  if (a.allowance) return { next: "Allowance confirmed. Fund the escrow", action: u === "maya" ? "Fund escrow" : null };
-  if (a.acc[0] && a.acc[1]) return { next: "Ready to fund", action: u === "maya" ? "Approve 100.00 tUSD8" : null };
+  if (a.merged) return { next: "Merge commit: the same test passes. Attested, relaying the payout", action: null };
+  if (a.revPaid) return { next: "Bug reproduced and paid. Waiting for a fix that passes the same test", action: null };
+  if (a.review) return { next: "CI: the test fails with 999 !== 1000 as agreed. Attested", action: null };
+  if (a.funded) return { next: "Waiting for a reproduction: tests/invoice-jpy.test.js", action: u === "budi" ? "Submit reproduction PR #71" : null };
+  if (a.acc[0] && a.acc[1]) return { next: "Ready to fund", action: u === "maya" ? "Sign and fund 100.00" : null };
   if (!a.acc[0]) return { next: "Waiting for both contributors to accept terms v1", action: u === "andi" ? "Accept terms v1" : null };
   return { next: "Waiting for the reviewer to accept terms v1", action: u === "budi" ? "Accept terms v1" : null };
 }
@@ -512,7 +510,10 @@ function ShareCard({ role, who, amount, pct, accepted, work, paid, locked, tx }:
         <Avatar login={p.login} size={30} />
         <div className="min-w-0 flex-1">
           <p className="text-xs text-faint">{role}</p>
-          <p className="text-sm font-medium text-text">@{p.login}</p>
+          <p className="flex items-center gap-2 text-sm font-medium text-text">
+            @{p.login}
+            {who === "budi" && <span className="rounded-full bg-blue/10 px-2 py-0.5 text-[0.68rem] font-medium text-blue ring-1 ring-inset ring-blue/25">AI agent</span>}
+          </p>
           <p className="mt-0.5 font-mono text-xs text-muted">{p.wallet}</p>
         </div>
         <div className="text-right">
@@ -612,12 +613,12 @@ function Detail({ s, reg }: { s: S; reg: Reg }) {
 
       <div className="mt-4 grid grid-cols-2 gap-4">
         <ShareCard
-          role="Reviewer" who="budi" amount="20.00" pct="20%" accepted={a.acc[1]} paid={a.revPaid} locked={a.funded} tx={a.revPaid ? "0xd6f9…d818" : null}
-          work={a.revPaid ? <Pill tone="mint">Review accepted</Pill> : a.review ? <Pill tone="amber" icon={<MessageSquareWarning size={12} />}>Changes requested</Pill> : <span className="text-xs text-faint">No review yet</span>}
+          role="Reviewer" who="budi" amount="20.00" pct="20%" accepted={a.acc[1]} paid={a.revPaid} locked={a.funded} tx={a.revPaid ? "0x6dba…6d97" : null}
+          work={a.revPaid ? <Pill tone="mint">Bug reproduced, paid</Pill> : a.review ? <Pill tone="blue" icon={<MessageSquareWarning size={12} />}>Test fails as agreed</Pill> : <span className="text-xs text-faint">No reproduction yet</span>}
         />
         <ShareCard
-          role="Developer" who="andi" amount="80.00" pct="80%" accepted={a.acc[0]} paid={a.devPaid} locked={a.funded} tx={a.devPaid ? "0x228c…fbbb" : null}
-          work={a.devPaid ? <Pill tone="mint">Merged and paid</Pill> : a.merged ? <Pill tone="blue" icon={<GitMerge size={12} />}>Merged</Pill> : a.funded ? <span className="text-xs text-muted">PR #57 open</span> : <span className="text-xs text-faint">—</span>}
+          role="Developer" who="andi" amount="80.00" pct="80%" accepted={a.acc[0]} paid={a.devPaid} locked={a.funded} tx={a.devPaid ? "0x9f03…73c7" : null}
+          work={a.devPaid ? <Pill tone="mint">Fix verified, paid</Pill> : a.merged ? <Pill tone="blue" icon={<GitMerge size={12} />}>Merged, test passes</Pill> : a.funded ? <span className="text-xs text-muted">PR #57 open</span> : <span className="text-xs text-faint">—</span>}
         />
       </div>
     </div>

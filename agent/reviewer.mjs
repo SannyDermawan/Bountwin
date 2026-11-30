@@ -94,20 +94,36 @@ async function readRepoLive(repo, branch) {
 }
 
 async function pushLive(repo, base, testPath, content, issueNo, testName, existing) {
+  // Push to the repository when the agent may, otherwise to the agent's own fork (the usual open-source flow).
+  const upstream = await gh(`/repos/${repo}`);
+  let target = repo;
+  if (!upstream.permissions?.push) {
+    const fork = await gh(`/repos/${repo}/forks`, { method: "POST", body: { default_branch_only: true } });
+    target = fork.full_name;
+    for (let i = 0; i < 20 && !(await gh(`/repos/${target}`).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 3000));
+  }
   const branch = `bountwin/repro-${bountyId}`;
   const baseRef = await gh(`/repos/${repo}/git/ref/heads/${base}`);
   if (!existing) {
-    await gh(`/repos/${repo}/git/refs`, { method: "POST", body: { ref: `refs/heads/${branch}`, sha: baseRef.object.sha } }).catch(() => null);
+    await gh(`/repos/${target}/git/refs`, { method: "POST", body: { ref: `refs/heads/${branch}`, sha: baseRef.object.sha } }).catch(() =>
+      gh(`/repos/${target}/git/refs/heads/${branch}`, { method: "PATCH", body: { sha: baseRef.object.sha, force: true } }),
+    );
   }
-  const current = await gh(`/repos/${repo}/contents/${testPath}?ref=${branch}`).catch(() => null);
-  await gh(`/repos/${repo}/contents/${testPath}`, {
+  const current = await gh(`/repos/${target}/contents/${testPath}?ref=${branch}`).catch(() => null);
+  await gh(`/repos/${target}/contents/${testPath}`, {
     method: "PUT",
     body: { message: `Reproduce #${issueNo}: ${testName}`, content: Buffer.from(content).toString("base64"), branch, ...(current?.sha ? { sha: current.sha } : {}) },
   });
   if (existing) return existing;
+  const owner = target.split("/")[0];
   const pr = await gh(`/repos/${repo}/pulls`, {
     method: "POST",
-    body: { title: `Reproduce #${issueNo}: ${testName}`, head: branch, base, body: `Reproduces #${issueNo}. Adds \`${testPath}\`, which fails on \`${base}\` with the failure agreed in the Bountwin terms.` },
+    body: {
+      title: `Reproduce #${issueNo}: ${testName}`,
+      head: target === repo ? branch : `${owner}:${branch}`,
+      base,
+      body: `Reproduces #${issueNo}. Adds \`${testPath}\`, which fails on \`${base}\` with the failure agreed in the Bountwin terms.`,
+    },
   });
   return pr.number;
 }

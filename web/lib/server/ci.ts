@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { keccak256, toBytes } from "viem";
+import { createHash } from "node:crypto";
 import { githubMode, listCheckRuns } from "./github";
 import { filesAt } from "./fixture-repo";
 
@@ -27,7 +27,8 @@ export type CiReport = {
 };
 
 export const CHECK_NAME = "bountwin-verify";
-export const fileHash = (content: string) => keccak256(toBytes(content));
+/** sha256 of the test file, the same digest the bountwin-verify workflow publishes. */
+export const fileHash = (content: string) => `0x${createHash("sha256").update(content).digest("hex")}`;
 const testId = (p: string, n: string) => `${p} > ${n}`;
 
 // ------------------------------------------------------------------ local sandbox (fixture GitHub)

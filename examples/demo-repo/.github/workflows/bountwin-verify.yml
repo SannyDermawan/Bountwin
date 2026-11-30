@@ -1,0 +1,42 @@
+# Publishes the test report as the "bountwin-verify" check run on the tested commit.
+# It runs from the default branch after bountwin-test finishes and never checks out pull request code,
+# so a pull request cannot change what gets published. Bountwin reads only check runs created by
+# GitHub Actions with this name.
+name: bountwin-verify
+on:
+  workflow_run:
+    workflows: [bountwin-test]
+    types: [completed]
+permissions:
+  checks: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bountwin-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish check run
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const report = fs.readFileSync("bountwin-report.json", "utf8");
+            const parsed = JSON.parse(report);
+            const failed = parsed.tests.filter((t) => t.status === "failed").length;
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: "bountwin-verify",
+              head_sha: context.payload.workflow_run.head_sha,
+              status: "completed",
+              conclusion: failed ? "failure" : "success",
+              output: {
+                title: failed ? `${failed} test(s) failing` : "All tests pass",
+                summary: parsed.tests.map((t) => `- ${t.status === "passed" ? "✓" : "✗"} ${t.id}`).join("\n"),
+                text: report,
+              },
+            });

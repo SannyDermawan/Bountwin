@@ -4,7 +4,7 @@
   <p><strong>One GitHub issue. Two payouts.</strong></p>
   <p>Fund an issue once in a tUSD8 escrow on QDay Aevum. An accepted review pays the reviewer, a merged fix pays the developer, and each share unlocks on its own.</p>
   <p>
-    <a href="https://explorer-test.qday.info/address/0x204bA513734f9090d5CC5226971e18B585ed1e91"><strong>Escrow on Aevum</strong></a>
+    <a href="https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716"><strong>Escrow on Aevum</strong></a>
     &nbsp;|&nbsp;
     <a href="#on-chain-proof"><strong>On-chain proof</strong></a>
     &nbsp;|&nbsp;
@@ -32,15 +32,15 @@
 
 | Live on QDay Aevum | Tested | Pays the review, not only the fix |
 |---|---|---|
-| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x204bA513734f9090d5CC5226971e18B585ed1e91?tab=contract), source verified on the explorer, holds the official tUSD8; one bounty was settled end to end on chain ([proof](#on-chain-proof)) | 17 Foundry tests including a fuzzed invariant, unit tests for money and terms hashing, and Playwright E2E for the full three-role flow | A careful review that asks for changes is paid while the developer's share stays locked until the PR merges |
+| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716?tab=contract), source verified on the explorer, holds the official tUSD8; one bounty was settled end to end on chain ([proof](#on-chain-proof)) | 17 Foundry tests including a fuzzed invariant, unit tests for money and terms hashing, and Playwright E2E for the full three-role flow | A careful review that asks for changes is paid while the developer's share stays locked until the PR merges |
 
 Open-source bounties pay one person for "the fix". The review that found the bug, or proved the fix works, is unpaid, so reviewers stop showing up. Bountwin splits one bounty into two shares held by a single escrow contract. The maintainer funds it once, GitHub supplies the evidence, and the maintainer signs each payout from their own wallet. Every bounty gets a public page anyone can open.
 
 | Deployment | |
 |---|---|
 | Network | QDay Aevum Testnet · chain `44005` · gas `tQDAY` |
-| Escrow | [`0x204bA513734f9090d5CC5226971e18B585ed1e91`](https://explorer-test.qday.info/address/0x204bA513734f9090d5CC5226971e18B585ed1e91?tab=contract) · source verified |
-| Deploy transaction | [`0xa658ad7c…f34891527`](https://explorer-test.qday.info/tx/0xa658ad7c35ce52d2b54181a87630021ea3ea85a4b4709c174054871f34891527) · block `4550229` |
+| Escrow | [`0x4Bca0f1deb795f84CA23F475F3ffE39677a75716`](https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716?tab=contract) · source verified |
+| Deploy transaction | [`0x3a1a747f…bfd37ba6`](https://explorer-test.qday.info/tx/0x3a1a747fdab7ba24167b0d04f90be7c8959c38d84d7dd8a3a3da1778bfd37ba6) · block `4553570` |
 | Payout token | tUSD8, 6 decimals, [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
 | Compiler | Solidity `0.8.28`, EVM `shanghai` (Aevum), optimizer 200 runs, OpenZeppelin 5.1. [`scripts/check-shanghai.sh`](scripts/check-shanghai.sh) rejects Cancun-only opcodes before every deploy |
 | Deployed by | [`0x04B6…f476`](https://explorer-test.qday.info/address/0x04B6283d4f4c626a65C1507feeBCED4af8c5f476) |
@@ -132,17 +132,30 @@ getBounty(bytes32 id) / totals(bytes32 id)                 // views
 // events: Funded, ReviewReleased, DeveloperReleased, Refunded
 ```
 
+## Pay on CI proof, with an AI reviewer agent
+
+A bounty can pay on **evidence instead of opinion**. The maintainer fixes a test spec in the terms (file, test name, the failure that proves the bug) and an **attestor** address.
+
+| Share | Released when |
+|---|---|
+| Reviewer (a person or an AI agent) | Its PR adds only the agreed test, and CI on that commit shows exactly that test failing with the agreed failure. Paid **before any fix exists** |
+| Developer | The fix is merged, and CI on the merge commit runs the **same test file** (same sha256) and it passes with nothing else failing |
+
+The attestor signs an EIP-712 `Release(id, kind, evidenceHash, deadline)`; anyone can submit it with `releaseWithAttestation`, and the escrow checks the signature against the attestor fixed at funding (never a recipient), pays only the stored address, once, before expiry. Funding is one EIP-2612 permit signature plus one transaction.
+
+The reference agent ([`agent/`](agent/README.md)) has its own GitHub identity and wallet: it accepts the terms, waits for funding, asks an LLM (Groq) for the reproduction test, opens the PR, retries on CI feedback and gets paid. CI runs for real: GitHub Actions in [`examples/demo-repo`](examples/demo-repo/README.md), or a permission-sandboxed `node --test` in the local demo.
+
 ## On-chain proof
 
-One bounty of **1.00 tUSD8** run through the app on Aevum with three separate wallets: funded, reviewer paid while the developer share stayed locked, then developer paid after the merge. Every receipt has `status 1`.
+Escrow v2 on Aevum, one 1.00 tUSD8 bounty end to end with three separate wallets; the reviewer is the AI agent. Every receipt `status 1`, two `Attested` events.
 
 | Step | Transaction | Block |
 |---|---|---|
-| `fund` 1.00 tUSD8 | [`0xbecdb029…72801387`](https://explorer-test.qday.info/tx/0xbecdb02944dc6e5c724e6bc89867f83021a6cb3a13a96edf81b9963a72801387) | 4550442 |
-| `releaseReview` 0.20 to the reviewer | [`0xd9e241d6…ee4451a4`](https://explorer-test.qday.info/tx/0xd9e241d61bb287aa1500d65633977e172c1ddca7f54a2b5967f8b8daee4451a4) | 4550451 |
-| `releaseDeveloper` 0.80 to the developer | [`0xfe77345c…ad668904`](https://explorer-test.qday.info/tx/0xfe77345ca500238220f8fa5abe50f0145b52b7a6a2f54a9078a69ae9ad668904) | 4550458 |
+| `fundWithPermit` 1.00 tUSD8 (one signature) | [`0x567483fa…1e8c934e4`](https://explorer-test.qday.info/tx/0x567483fa8fd3dbab02176d9550f7a16146bee0e9637a642287c95871e8c934e4) | 4553658 |
+| Agent's reproduction attested: 0.20 to the agent, 0.80 stays locked | [`0x6dba0660…7d56d97`](https://explorer-test.qday.info/tx/0x6dba0660cdbf6a517076f7482f06750f7f74dd256cd9b0f947554612d7d56d97) | 4553672 |
+| Merged fix attested (same test passes): 0.80 to the developer | [`0x9f03700c…f73c7`](https://explorer-test.qday.info/tx/0x9f03700c5264a0074d515201759bc1745054075e17365663a2b57a52ba9d73c7) | 4553676 |
 
-The Transfer events in those transactions move 0.20 tUSD8 to the reviewer and 0.80 to the developer, and the escrow holds 0.00 afterwards. Funded 1.00 = paid 1.00 + locked 0 + refunded 0. An earlier deployment of the same contract (compiled for Cancun, kept in [`deployments/aevum-v1-cancun.json`](deployments/aevum-v1-cancun.json)) ran the same flow; the current one is compiled for Aevum's Shanghai EVM.
+Agent wallet [`0x5732…1716`](https://explorer-test.qday.info/address/0x57321FD67845Dd1cBdb2ac10CaF62cfD572F1716) received 0.20 tUSD8, escrow holds 0.00. Earlier deployments (manual-approval v1) are kept in [`deployments/`](deployments/).
 
 | The settled bounty on Aevum | Explore |
 |---|---|
@@ -188,7 +201,7 @@ Copy [`web/.env.example`](web/.env.example). Variables starting with `NEXT_PUBLI
 | Variable | Purpose |
 |---|---|
 | `NEXT_PUBLIC_CHAIN` | `aevum` (default) or `local` for the Anvil demo |
-| `NEXT_PUBLIC_ESCROW_ADDRESS` · `NEXT_PUBLIC_ESCROW_START_BLOCK` | Deployed escrow and the block the indexer starts from (`0x204b…1e91`, `4550229` on Aevum) |
+| `NEXT_PUBLIC_ESCROW_ADDRESS` · `NEXT_PUBLIC_ESCROW_START_BLOCK` | Deployed escrow and the block the indexer starts from (`0x4Bca…5716`, `4553570` on Aevum) |
 | `NEXT_PUBLIC_RPC_URL` | Optional RPC override, defaults to `https://rpc-test.qday.info` |
 | `NEXT_PUBLIC_REPO_URL` | Source link in the footer |
 | `GITHUB_MODE` | `live` (OAuth App) or `fixture` (built-in GitHub with demo personas) |
