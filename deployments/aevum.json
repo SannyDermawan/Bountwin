@@ -3,8 +3,8 @@
   "rpc": "https://rpc-test.qday.info",
   "explorer": "https://explorer-test.qday.info",
   "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
-  "escrow": "0xB4D2bE0A2c9a9Aac63830341562E0e4c71F55414",
-  "startBlock": 4547770,
+  "escrow": "0x204bA513734f9090d5CC5226971e18B585ed1e91",
+  "startBlock": 4550229,
   "deployer": "0x04B6283d4f4c626a65C1507feeBCED4af8c5f476",
   "abi": "contracts/out/BountwinEscrow.sol/BountwinEscrow.json"
 }

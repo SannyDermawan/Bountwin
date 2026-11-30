@@ -5,7 +5,7 @@ out/
 .env.local
 .env*.local
 web/.data/
-web/.data-aevum/
+web/.data-aevum*/
 .anvil/
 contracts/out/
 contracts/cache/

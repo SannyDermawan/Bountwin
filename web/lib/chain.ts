@@ -29,7 +29,6 @@ const MANIFESTS: Record<ChainKey, ChainManifest> = {
     name: "QDay Aevum",
     label: "QDay Aevum Testnet",
     rpc: env(process.env.NEXT_PUBLIC_RPC_URL) ?? "https://rpc-test.qday.info",
-    ws: "wss://rpc-test.qday.info",
     explorer: "https://explorer-test.qday.info",
     faucet: "https://faucet.qday.info",
     native: { name: "tQDAY", symbol: "tQDAY", decimals: 18 },

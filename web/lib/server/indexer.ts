@@ -5,7 +5,8 @@ import { all, now, one, run, tx } from "./db";
 
 export const publicClient = createPublicClient({ chain: viemChain, transport: http(chain.rpc, { timeout: 15_000, retryCount: 2 }) });
 
-const CHUNK = 5_000n;
+// Aevum RPC rejects eth_getLogs when toBlock - fromBlock > 1000, so read at most 1,000 blocks per call.
+const CHUNK = 1_000n;
 const REORG_DEPTH = 12n;
 const g = globalThis as unknown as { __bwSync?: Promise<IndexResult> };
 

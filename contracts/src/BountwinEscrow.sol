@@ -106,7 +106,10 @@ contract BountwinEscrow is ReentrancyGuard {
             reviewerBps: reviewerBps,
             developerShare: Share.Locked,
             reviewerShare: Share.Locked,
+            // casting to uint128 is safe: total <= type(uint128).max is checked above and both shares are <= total
+            // forge-lint: disable-next-line(unsafe-typecast)
             developerAmount: uint128(developerAmount),
+            // forge-lint: disable-next-line(unsafe-typecast)
             reviewerAmount: uint128(reviewerAmount),
             termsHash: termsHash
         });

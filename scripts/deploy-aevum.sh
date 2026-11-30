@@ -17,6 +17,7 @@ ME=$(cast wallet address --private-key "$DEPLOYER_KEY")
 BAL=$(cast balance "$ME" --rpc-url $RPC)
 [ "$BAL" != "0" ] || { echo "$ME has no tQDAY for gas. Claim from https://faucet.qday.info"; exit 1; }
 echo "Deployer $ME · gas balance $BAL wei"
+"$ROOT/scripts/check-shanghai.sh"
 
 OUT=$(cd "$ROOT/contracts" && TOKEN_ADDRESS=$TOKEN forge script script/Deploy.s.sol --rpc-url $RPC --broadcast --private-key "$DEPLOYER_KEY" --legacy 2>&1) || { echo "$OUT"; exit 1; }
 ESCROW=$(echo "$OUT" | awk '/ escrow /{print $2}')
