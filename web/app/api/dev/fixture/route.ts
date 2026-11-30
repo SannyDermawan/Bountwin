@@ -11,7 +11,8 @@ type Action =
   | { action: "review"; bountyId: string; outcome: "APPROVED" | "CHANGES_REQUESTED" }
   | { action: "dismissReview"; bountyId: string }
   | { action: "merge"; bountyId: string }
-  | { action: "state" };
+  | { action: "state" }
+  | { action: "newIssue"; title?: string };
 
 export const POST = handle(async (req: Request) => {
   await assertSameOrigin();
@@ -19,6 +20,13 @@ export const POST = handle(async (req: Request) => {
   const a = await body<Action>(req);
   const s = fixture();
   if (a.action === "state") return s;
+  if (a.action === "newIssue") {
+    // Fresh open issue on ledger-kit so demos and E2E runs never collide with an existing bounty.
+    const number = 100 + ++s.seq;
+    s.issues.push({ repo_id: 7001, number, title: a.title ?? `Demo issue ${number}`, state: "open", html_url: `https://github.com/bountwin-labs/ledger-kit/issues/${number}` });
+    saveFixture(s);
+    return { number };
+  }
 
   const b = getRow(a.bountyId);
   if (!b) throw new HttpError(404, "Bounty not found");

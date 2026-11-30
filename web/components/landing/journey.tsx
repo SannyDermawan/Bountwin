@@ -253,14 +253,14 @@ function TaskRow({ task, k, s, reg, last }: { task: Task; k: number; s: S; reg: 
   const pending = s.pending === k;
   const pressed = s.press && s.cursor === `btn-${k}`;
   return (
-    <li className="relative grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 pb-6 last:pb-0">
-      {!last && <span aria-hidden className={cx("absolute left-[0.8125rem] top-8 bottom-1 w-px transition-colors duration-500", done ? "bg-mint/40" : "bg-white/[0.08]")} />}
-      <span className={cx("relative grid size-[1.625rem] place-items-center rounded-full text-[0.72rem] font-medium transition-colors duration-300", done ? "bg-mint text-mint-ink" : pending ? "bg-amber/15 text-amber ring-1 ring-amber/40" : current ? "bg-white/[0.08] text-white ring-1 ring-white/25" : "bg-white/[0.04] text-white/35 ring-1 ring-white/10")}>
+    <li className="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 pb-4 last:pb-0">
+      {!last && <span aria-hidden className={cx("absolute left-[0.6875rem] top-7 bottom-1 w-px transition-colors duration-500", done ? "bg-mint/40" : "bg-white/[0.08]")} />}
+      <span className={cx("relative grid size-6 place-items-center rounded-full text-[0.68rem] font-medium transition-colors duration-300", done ? "bg-mint text-mint-ink" : pending ? "bg-amber/15 text-amber ring-1 ring-amber/40" : current ? "bg-white/[0.08] text-white ring-1 ring-white/25" : "bg-white/[0.04] text-white/35 ring-1 ring-white/10")}>
         {done ? <Check size={14} className="animate-icon-success" /> : pending ? <Clock3 size={13} className="animate-spin [animation-duration:2.2s]" /> : <span className="num">{k + 1}</span>}
       </span>
       <div className="min-w-0">
-        <p className={cx("text-[0.875rem] font-medium transition-colors", done || current || pending ? "text-white" : "text-white/45")}>{task.title}</p>
-        <p className="mt-0.5 text-[0.78rem] text-white/45">{task.desc}</p>
+        <p className={cx("text-[0.8125rem] font-medium transition-colors", done || current || pending ? "text-white" : "text-white/45")}>{task.title}</p>
+        <p className="mt-0.5 text-[0.72rem] text-white/45">{task.desc}</p>
         <AnimatePresence mode="wait" initial={false}>
           {current && !pending && (
             <motion.span
@@ -270,23 +270,23 @@ function TaskRow({ task, k, s, reg, last }: { task: Task; k: number; s: S; reg: 
               animate={{ opacity: 1, y: 0, scale: pressed ? 0.95 : 1 }}
               exit={{ opacity: 0, transition: { duration: 0.12 } }}
               transition={{ duration: 0.25, ease: EASE }}
-              className="mt-2.5 inline-flex h-8 items-center rounded-full bg-white/[0.08] px-3.5 text-[0.78rem] font-medium text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),inset_0_1px_0_rgb(255_255_255/0.1)]"
+              className="mt-2 inline-flex h-7 items-center rounded-full bg-white/[0.08] px-3 text-[0.72rem] font-medium text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),inset_0_1px_0_rgb(255_255_255/0.1)]"
             >
               {task.action}
             </motion.span>
           )}
           {pending && (
-            <motion.p key="pend" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-2.5 flex items-center gap-2 text-[0.78rem] text-amber">
+            <motion.p key="pend" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-2 flex items-center gap-2 text-[0.72rem] text-amber">
               Pending <span className="font-mono text-white/45">{task.tx}</span>
             </motion.p>
           )}
           {done && (
             <motion.div key="done" initial={{ opacity: 0, y: 4, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.35, ease: EASE }}>
-              <p className="mt-2 flex items-center gap-1.5 text-[0.78rem] text-mint">
+              <p className="mt-1.5 flex items-center gap-1.5 text-[0.72rem] text-mint">
                 <Check size={13} /> {task.result}
               </p>
               {task.detail && (
-                <dl className="mt-2.5 grid gap-1.5 rounded-xl bg-white/[0.035] px-3.5 py-2.5 text-[0.75rem] ring-1 ring-inset ring-white/[0.06]">
+                <dl className="mt-2 grid gap-1 rounded-lg bg-white/[0.035] px-3 py-2 text-[0.7rem] ring-1 ring-inset ring-white/[0.06]">
                   {task.detail.map(([a, b]) => (
                     <div key={a} className="flex justify-between gap-3">
                       <dt className="text-white/45">{a}</dt>
@@ -308,7 +308,7 @@ function Sheet({ task, show, s, reg }: { task?: Task; show: boolean; s: S; reg: 
     <AnimatePresence>
       {show && task?.sheet && (
         <motion.div
-          className="absolute right-4 top-4 z-20 w-64 rounded-xl border border-white/10 bg-[#141518] p-3.5 shadow-[0_24px_60px_rgb(0_0_0/0.75)]"
+          className="absolute right-3 top-3 z-20 w-56 rounded-xl border border-white/10 bg-[#141518] p-3.5 shadow-[0_24px_60px_rgb(0_0_0/0.75)]"
           initial={{ opacity: 0, y: -8, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.97 }}
@@ -346,41 +346,41 @@ function Screen({ i, playing }: { i: number; playing: boolean }) {
   const side = C.side(s.done);
 
   return (
-    <div ref={stage} className="relative grid min-h-[520px] grid-cols-[minmax(0,1fr)] sm:grid-cols-[3.25rem_minmax(0,1fr)] md:grid-cols-[3.25rem_minmax(0,1fr)_13.5rem]">
+    <div ref={stage} className="relative grid min-h-[420px] grid-cols-[minmax(0,1fr)] sm:grid-cols-[2.75rem_minmax(0,1fr)] md:grid-cols-[2.75rem_minmax(0,1fr)_11.5rem]">
       {/* rail */}
-      <nav aria-hidden className="hidden flex-col items-center gap-2 border-r border-white/[0.07] py-4 sm:flex">
-        <svg width="20" height="20" viewBox="0 0 22 22" className="mb-2">
+      <nav aria-hidden className="hidden flex-col items-center gap-1.5 border-r border-white/[0.07] py-3.5 sm:flex">
+        <svg width="18" height="18" viewBox="0 0 22 22" className="mb-1.5">
           <rect x="1" y="5" width="5" height="12" rx="2" fill="#83E9BC" />
           <rect x="8" y="5" width="13" height="12" rx="2" fill="#F3F5F7" />
         </svg>
         {CHAPTERS.map((c, n) => (
-          <span key={c.tab} className={cx("num grid size-8 place-items-center rounded-lg text-[0.75rem] font-medium transition-colors duration-300", n < i || (n === i && s.check) ? "bg-mint text-mint-ink" : n === i ? "bg-white/[0.08] text-white ring-1 ring-white/25" : "text-white/35 ring-1 ring-white/[0.08]")}>
+          <span key={c.tab} className={cx("num grid size-7 place-items-center rounded-md text-[0.7rem] font-medium transition-colors duration-300", n < i || (n === i && s.check) ? "bg-mint text-mint-ink" : n === i ? "bg-white/[0.08] text-white ring-1 ring-white/25" : "text-white/35 ring-1 ring-white/[0.08]")}>
             {n < i || (n === i && s.check) ? <Check size={14} /> : n + 1}
           </span>
         ))}
       </nav>
 
       {/* main */}
-      <div className="relative min-w-0 px-5 py-5 sm:px-7">
+      <div className="relative min-w-0 px-4 py-4 sm:px-5">
         <p className="text-[0.78rem] text-white/45">
           Step {i + 1} · {C.tab}
         </p>
-        <p className="mt-4 text-[0.875rem] font-medium text-white">Do it</p>
-        <ol className="mt-4">
+        <p className="mt-2.5 text-[0.8125rem] font-medium text-white">Do it</p>
+        <ol className="mt-3">
           {C.tasks.map((t, k) => (
             <TaskRow key={t.title} task={t} k={k} s={s} reg={reg} last={k === C.tasks.length - 1} />
           ))}
         </ol>
-        <div className="mt-6 border-t border-white/[0.07] pt-4">
-          <p className="text-[0.875rem] font-medium text-white">Check</p>
+        <div className="mt-4 border-t border-white/[0.07] pt-3">
+          <p className="text-[0.8125rem] font-medium text-white">Check</p>
           <AnimatePresence mode="wait" initial={false}>
             {s.check ? (
-              <motion.p key="ok" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-2.5 flex items-center gap-2 rounded-xl bg-mint/[0.08] px-3.5 py-3 text-[0.8125rem] text-mint ring-1 ring-inset ring-mint/20">
+              <motion.p key="ok" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-2 flex items-center gap-2 rounded-lg bg-mint/[0.08] px-3 py-2.5 text-[0.75rem] text-mint ring-1 ring-inset ring-mint/20">
                 <Check size={14} className="shrink-0" />
                 <span><span className="font-medium">Passed.</span> {C.check}</span>
               </motion.p>
             ) : (
-              <motion.p key="wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-2.5 rounded-xl bg-white/[0.03] px-3.5 py-3 text-[0.8125rem] text-white/45 ring-1 ring-inset ring-white/[0.06]">
+              <motion.p key="wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-2 rounded-lg bg-white/[0.03] px-3 py-2.5 text-[0.75rem] text-white/45 ring-1 ring-inset ring-white/[0.06]">
                 Finish the steps above, then the bounty updates.
               </motion.p>
             )}
@@ -390,8 +390,8 @@ function Screen({ i, playing }: { i: number; playing: boolean }) {
       </div>
 
       {/* side */}
-      <aside aria-hidden className="hidden border-l border-white/[0.07] px-4 py-5 md:block">
-        <p className="text-[0.8125rem] font-medium text-white">This bounty</p>
+      <aside aria-hidden className="hidden border-l border-white/[0.07] px-3.5 py-4 md:block">
+        <p className="text-[0.75rem] font-medium text-white">This bounty</p>
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className="truncate font-mono text-[0.7rem] text-white/50">{side.wallet}</span>
           <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[0.65rem] font-medium text-white/80">Aevum</span>
@@ -402,7 +402,7 @@ function Screen({ i, playing }: { i: number; playing: boolean }) {
             {side.who === "visitor" ? "Not signed in" : `@${side.who}`}
           </motion.p>
         </AnimatePresence>
-        <dl className="mt-4 grid gap-2.5 text-[0.75rem]">
+        <dl className="mt-3 grid gap-2 text-[0.7rem]">
           {(["total", "paid", "locked", "refunded"] as const).map((k) => (
             <div key={k} className="flex justify-between">
               <dt className="capitalize text-white/45">{k}</dt>
@@ -436,11 +436,11 @@ function Stage({ i, playing }: { i: number; playing: boolean }) {
     <div className="relative">
       <div aria-hidden className="pointer-events-none absolute -inset-10 -z-10 rounded-[40px] bg-[radial-gradient(60%_50%_at_60%_40%,rgb(131_233_188/0.10),transparent_70%)] blur-2xl" />
       <div className="relative isolate overflow-hidden rounded-[18px] border border-white/[0.1] bg-[#0c0d10] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9),0_0_0_1px_rgb(0_0_0/0.6)]">
-        <div className="flex h-11 items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.02] px-4">
-          <i className="size-2.5 rounded-full bg-white/20" />
-          <i className="size-2.5 rounded-full bg-white/20" />
-          <i className="size-2.5 rounded-full bg-white/20" />
-          <span className="mx-auto truncate rounded-full bg-white/[0.05] px-3.5 py-1 font-mono text-[0.7rem] text-white/50 ring-1 ring-inset ring-white/[0.06]">bountwin · {CHAPTERS[i].url}</span>
+        <div className="flex h-9 items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.02] px-3.5">
+          <i className="size-2 rounded-full bg-white/20" />
+          <i className="size-2 rounded-full bg-white/20" />
+          <i className="size-2 rounded-full bg-white/20" />
+          <span className="mx-auto truncate rounded-full bg-white/[0.05] px-3 py-0.5 font-mono text-[0.65rem] text-white/50 ring-1 ring-inset ring-white/[0.06]">bountwin · {CHAPTERS[i].url}</span>
         </div>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={i} initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} transition={{ duration: 0.35, ease: EASE }}>
@@ -510,16 +510,16 @@ export function Journey() {
           </div>
         </div>
 
-        <div className="mx-auto mt-6 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-14">
+        <div className="mx-auto mt-6 grid max-w-[1080px] grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-12">
           <div>
             {CHAPTERS.map((c, i) => (
-              <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[70vh] flex-col justify-center py-10 lg:min-h-[640px]">
+              <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[70vh] flex-col justify-center py-10 lg:min-h-[78vh]">
                 <div className={cx("transition-opacity duration-500", active === i ? "opacity-100" : "lg:opacity-25")}>
                   <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
                     <span aria-hidden>{c.icon}</span>
                     Step {i + 1} · {c.who}
                   </p>
-                  <h3 className="mt-3 text-[1.75rem] font-semibold leading-tight tracking-[-0.02em] text-white">{c.title}</h3>
+                  <h3 className="mt-3 text-[1.625rem] font-semibold leading-tight tracking-[-0.02em] text-white">{c.title}</h3>
                   <p className="mt-3 text-[0.9375rem] leading-relaxed text-white/55">{c.body}</p>
                   <dl className="mt-6 grid gap-4 text-[0.875rem]">
                     <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5">
@@ -545,7 +545,7 @@ export function Journey() {
             ))}
           </div>
           <div className="hidden lg:block">
-            <div className="sticky top-[150px]">
+            <div className="sticky" style={{ top: "max(140px, calc(50vh - 220px))" }}>
               <Stage i={active} playing={visible} />
               <p className="mt-4 text-center text-xs text-white/35">Step {active + 1}: the same steps you take in the real app. Example values.</p>
             </div>
