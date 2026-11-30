@@ -8,6 +8,9 @@ import { all, logActivity, now, one, run, tx } from "./db";
 import { GitHubError, getIssue, getPull, getRepo, getUserByLogin, listReviews, referencesIssue, type GhPull } from "./github";
 import { chainNow, eventsFor, indexEscrow, readOnchain, reconcileTxs, type ChainEventRow, type OnchainBounty } from "./indexer";
 import { HttpError, randomId, requireWallet, type SessionUser } from "./session";
+import { attestorAddress } from "./attestor";
+import { agentLogins } from "./github";
+import { checkFix, proofsOf, retryRepro } from "./proofs";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 
@@ -40,6 +43,11 @@ export type BountyRow = {
   last_github_sync_at: number | null;
   last_github_error: string | null;
   created_at: number;
+  payout_mode: "manual" | "proof";
+  test_path: string | null;
+  test_name: string | null;
+  expected_failure: string | null;
+  attestor_address: string | null;
 };
 
 type PrRow = { number: number; author_id: number; head_sha: string; base_ref: string; state: string; merged_at: string | null; merge_commit_sha: string | null; html_url: string; title: string; repo_id: number };
@@ -78,6 +86,13 @@ export type DraftInput = {
   total: string;
   reviewerPercent: string;
   expiresAt: number; // unix seconds, UTC
+  /** "proof": pay on CI proof (reproduction, then the same test passing after merge). Default "manual". */
+  payoutMode?: "manual" | "proof";
+  testPath?: string;
+  testName?: string;
+  expectedFailure?: string;
+  /** Optional custom attestor; defaults to this server's attestor. */
+  attestor?: string;
 };
 
 async function validateDraft(u: SessionUser, d: DraftInput) {
@@ -137,6 +152,24 @@ async function validateDraft(u: SessionUser, d: DraftInput) {
   if (!Number.isInteger(d.expiresAt) || d.expiresAt <= now() + 600)
     throw new HttpError(400, "Pick an expiry at least 10 minutes in the future (UTC)", "expiresAt");
 
+  let proof: { testPath: string; testName: string; expectedFailure: string; attestor: string } | null = null;
+  if (d.payoutMode === "proof") {
+    const testPath = String(d.testPath ?? "").trim().replace(/^\.?\//, "");
+    if (!testPath || testPath.includes("..") || testPath.startsWith("/") || !/\.(test|spec)\.[cm]?[jt]s$/.test(testPath))
+      throw new HttpError(400, "Name the test file, for example tests/invoice-jpy.test.js", "testPath");
+    const testName = String(d.testName ?? "").trim();
+    if (!testName || testName.length > 200) throw new HttpError(400, "Name the test that must fail before the fix and pass after it", "testName");
+    const expectedFailure = String(d.expectedFailure ?? "").trim();
+    if (!expectedFailure || expectedFailure.length > 200)
+      throw new HttpError(400, "Describe the failure that proves the bug, for example 999 !== 1000", "expectedFailure");
+    const att = String(d.attestor ?? "").trim() || attestorAddress();
+    if (!att) throw new HttpError(409, "Pay on CI proof needs an attestor. Set ATTESTOR_KEY on the server or enter an attestor address.", "attestor");
+    const attestor = addr(att, "attestor");
+    if ([developerAddress, reviewerAddress].some((a) => a === attestor))
+      throw new HttpError(400, "The attestor cannot be the developer or the reviewer: nobody signs their own payout", "attestor");
+    proof = { testPath, testName, expectedFailure, attestor };
+  }
+
   return {
     repo,
     issue,
@@ -149,6 +182,7 @@ async function validateDraft(u: SessionUser, d: DraftInput) {
     title: d.title.trim().slice(0, 140),
     acceptanceCriteria: d.acceptanceCriteria.trim().slice(0, 4000),
     baseBranch: d.baseBranch.trim(),
+    proof,
   };
 }
 
@@ -172,6 +206,10 @@ function termsOf(b: Omit<BountyRow, "terms_hash" | "status" | "funder_address" |
     reviewerBps: b.reviewer_bps,
     expiresAt: b.expires_at,
     version: b.version,
+    proof:
+      b.payout_mode === "proof"
+        ? { testPath: b.test_path!, testName: b.test_name!, expectedFailure: b.expected_failure!, attestor: b.attestor_address! }
+        : null,
   };
 }
 
@@ -201,18 +239,24 @@ export async function createDraft(u: SessionUser, d: DraftInput) {
     reviewer_bps: v.bps,
     expires_at: d.expiresAt,
     version: 1,
+    payout_mode: (v.proof ? "proof" : "manual") as BountyRow["payout_mode"],
+    test_path: v.proof?.testPath ?? null,
+    test_name: v.proof?.testName ?? null,
+    expected_failure: v.proof?.expectedFailure ?? null,
+    attestor_address: v.proof?.attestor ?? null,
   };
   const hash = termsHash(termsOf(row));
   try {
     run(
       `INSERT INTO bounties (id, funding_id, chain_id, repo_id, repo_full_name, issue_no, issue_title, title, acceptance_criteria, base_branch,
         maintainer_github_id, maintainer_login, developer_github_id, developer_login, developer_address, reviewer_github_id, reviewer_login,
-        reviewer_address, total_units, reviewer_bps, expires_at, version, terms_hash, status, funder_address, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?)`,
+        reviewer_address, total_units, reviewer_bps, expires_at, version, terms_hash, status, funder_address, created_at, updated_at,
+        payout_mode, test_path, test_name, expected_failure, attestor_address)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?)`,
       ...[row.id, row.funding_id, row.chain_id, row.repo_id, row.repo_full_name, row.issue_no, row.issue_title, row.title, row.acceptance_criteria,
         row.base_branch, row.maintainer_github_id, row.maintainer_login, row.developer_github_id, row.developer_login, row.developer_address,
         row.reviewer_github_id, row.reviewer_login, row.reviewer_address, row.total_units, row.reviewer_bps, row.expires_at, row.version, hash,
-        u.wallet, now(), now()],
+        u.wallet, now(), now(), row.payout_mode, row.test_path, row.test_name, row.expected_failure, row.attestor_address],
     );
   } catch (e) {
     if (String(e).includes("UNIQUE")) throw new HttpError(409, `${v.repo.full_name}#${d.issueNo} already has an open bounty`, "issueNo");
@@ -247,16 +291,22 @@ export async function updateDraft(u: SessionUser, id: string, d: DraftInput & { 
     reviewer_bps: v.bps,
     expires_at: d.expiresAt,
     version: b.version + 1,
+    payout_mode: (v.proof ? "proof" : "manual") as BountyRow["payout_mode"],
+    test_path: v.proof?.testPath ?? null,
+    test_name: v.proof?.testName ?? null,
+    expected_failure: v.proof?.expectedFailure ?? null,
+    attestor_address: v.proof?.attestor ?? null,
   };
   const hash = termsHash(termsOf(next));
   // Optimistic lock: only succeeds if nobody changed the draft since the editor loaded it.
   const res = run(
     `UPDATE bounties SET title=?, acceptance_criteria=?, base_branch=?, developer_github_id=?, developer_login=?, developer_address=?,
       reviewer_github_id=?, reviewer_login=?, reviewer_address=?, total_units=?, reviewer_bps=?, expires_at=?, version=?, terms_hash=?,
-      funder_address=?, updated_at=? WHERE id=? AND version=? AND status='draft'`,
+      funder_address=?, updated_at=?, payout_mode=?, test_path=?, test_name=?, expected_failure=?, attestor_address=?
+      WHERE id=? AND version=? AND status='draft'`,
     next.title, next.acceptance_criteria, next.base_branch, next.developer_github_id, next.developer_login, next.developer_address,
     next.reviewer_github_id, next.reviewer_login, next.reviewer_address, next.total_units, next.reviewer_bps, next.expires_at, next.version,
-    hash, u.wallet, now(), id, d.version,
+    hash, u.wallet, now(), next.payout_mode, next.test_path, next.test_name, next.expected_failure, next.attestor_address, id, d.version,
   );
   if (res.changes === 0) throw new HttpError(409, "This draft changed since you opened it. Reload to see the latest terms.");
   logActivity(id, `Terms updated to v${next.version}; both acceptances reset`, u.login);
@@ -313,6 +363,7 @@ export function prepareFund(u: SessionUser, id: string, version: number): FundAr
     reviewerBps: b.reviewer_bps,
     expiresAt: b.expires_at,
     version: b.version,
+    attestor: (b.payout_mode === "proof" ? b.attestor_address : ZERO) as Hex,
   };
 }
 
@@ -448,7 +499,9 @@ export function recordTx(u: SessionUser, id: string, kind: TxKind, hash: string)
   const b = mustRow(id);
   if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new HttpError(400, "Invalid transaction hash");
   const roles = rolesOf(b, u);
-  if (kind !== "refund" && !roles.includes("maintainer")) throw new HttpError(403, "Only the maintainer sends this transaction");
+  // Refunds and signed proofs (pay-on-proof bounties) can be submitted by anyone; the escrow fixes the recipient.
+  const open = kind === "refund" || (b.payout_mode === "proof" && (kind === "releaseReview" || kind === "releaseDeveloper"));
+  if (!open && !roles.includes("maintainer")) throw new HttpError(403, "Only the maintainer sends this transaction");
   run(
     `INSERT INTO txs (chain_id, hash, bounty_id, kind, status, from_address, created_at, updated_at) VALUES (?,?,?,?, 'pending', ?, ?, ?)
      ON CONFLICT(chain_id, hash) DO NOTHING`,
@@ -499,6 +552,14 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
       chainOk = false;
       chainError = idx.error;
     }
+    if (b.payout_mode === "proof" && b.status === "funded") {
+      try {
+        await retryRepro(b);
+        await checkFix(b, viewer?.access_token);
+      } catch (e) {
+        logActivity(id, `Proof check paused: ${e instanceof Error ? e.message.split("\n")[0] : "error"}`, null);
+      }
+    }
     try {
       await reconcileTxs(id);
       oc = await onchainFor(b);
@@ -538,7 +599,18 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
   const pendingOf = (k: TxKind) => txs.find((t) => t.kind === k && t.status === "pending")?.hash ?? null;
 
   const latest = reviews[0];
+  const proofRows = b.payout_mode === "proof" ? proofsOf(id) : [];
+  const repro = proofRows.find((p) => p.kind === "repro");
+  const fix = proofRows.find((p) => p.kind === "fix");
+  const proofMode = b.payout_mode === "proof";
   const reviewWork = (): ShareView["work"] => {
+    if (proofMode) {
+      if (s.reviewer === "paid") return { label: "Bug reproduced, paid", tone: "mint" };
+      if (s.reviewer === "refunded") return { label: "Refunded to funder", tone: "neutral" };
+      if (repro?.status === "verified") return { label: "Bug reproduced", tone: "blue", detail: repro.relay_tx ? "Payout relayed, waiting for the receipt" : "Attested, ready to submit" };
+      if (repro?.status === "rejected") return { label: "Reproduction rejected", tone: "red", detail: repro.message ?? undefined };
+      return { label: "Waiting for a reproduction", tone: "neutral" };
+    }
     if (s.reviewer === "paid") return { label: "Review accepted", tone: "mint" };
     if (s.reviewer === "refunded") return { label: "Refunded to funder", tone: "neutral" };
     if (!latest) return { label: pr ? "Waiting for a review" : "Waiting for a PR", tone: "neutral" };
@@ -549,6 +621,15 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
       : { label: "Changes requested", tone: "amber", detail: "Awaiting maintainer approval" };
   };
   const devWork = (): ShareView["work"] => {
+    if (proofMode) {
+      if (s.developer === "paid") return { label: "Fix verified, paid", tone: "mint" };
+      if (s.developer === "refunded") return { label: "Refunded to funder", tone: "neutral" };
+      if (fix?.status === "verified") return { label: "Fix verified", tone: "blue", detail: fix.relay_tx ? "Payout relayed, waiting for the receipt" : "Attested, ready to submit" };
+      if (fix?.status === "rejected") return { label: "Fix not accepted", tone: "red", detail: fix.message ?? undefined };
+      if (pr?.merged_at) return { label: `PR #${pr.number} merged`, tone: "blue", detail: "Waiting for CI on the merge commit" };
+      if (pr) return { label: `PR #${pr.number} open`, tone: "neutral" };
+      return { label: repro?.status === "verified" ? "Bug reproduced, waiting for a fix" : "No PR linked", tone: "neutral" };
+    }
     if (s.developer === "paid") return { label: "Merged and paid", tone: "mint" };
     if (s.developer === "refunded") return { label: "Refunded to funder", tone: "neutral" };
     if (!pr) return { label: "No PR linked", tone: "neutral" };
@@ -568,6 +649,7 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
     payoutTx: role === "developer" ? s.devTx : s.revTx,
     pendingTx: pendingOf(role === "developer" ? "releaseDeveloper" : "releaseReview"),
     work: role === "developer" ? devWork() : reviewWork(),
+    isAgent: agentLogins().has((role === "developer" ? b.developer_login : b.reviewer_login).toLowerCase()),
   });
   const developer = share("developer");
   const reviewer = share("reviewer");
@@ -609,11 +691,42 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
     activity,
     fundingTx: s.fundTx,
     refundTx: s.refundTx,
-    nextAction: nextAction(phase, developer, reviewer, pr, latest, bothAccepted, locked),
+    nextAction: proofMode && phase === "active" ? proofNext(b, developer, reviewer, pr, repro, fix) : nextAction(phase, developer, reviewer, pr, latest, bothAccepted, locked),
+    payoutMode: b.payout_mode,
+    proofSpec: proofMode ? { testPath: b.test_path!, testName: b.test_name!, expectedFailure: b.expected_failure!, attestor: b.attestor_address! } : null,
+    proofs: proofRows.map((p) => {
+      const r = JSON.parse(p.report) as { runner?: string; passed?: number; failed?: string[] };
+      return {
+        kind: p.kind, status: p.status, prNumber: p.pr_number, commitSha: p.commit_sha, testFileHash: p.test_file_hash, message: p.message,
+        runUrl: p.run_url, runner: r.runner ?? null, passed: r.passed ?? 0, failed: r.failed ?? [], evidenceHash: p.evidence_hash,
+        signature: p.signature, deadline: p.deadline, relayTx: p.relay_tx, relayError: p.relay_error, at: p.created_at,
+        prUrl: `https://github.com/${b.repo_full_name}/pull/${p.pr_number}`,
+      };
+    }),
+    attestor: { address: b.attestor_address, isBountwin: !!b.attestor_address && b.attestor_address.toLowerCase() === (attestorAddress() ?? "").toLowerCase() },
     viewer: { roles: rolesOf(b, viewer), login: viewer?.login ?? null, wallet: viewer?.wallet ?? null },
     sync: { githubAt: b.last_github_sync_at, githubError: b.last_github_error, chainOk, chainError, at: t },
     createdAt: b.created_at,
   };
+}
+
+function proofNext(
+  b: BountyRow, dev: ShareView, rev: ShareView, pr: PrRow | null,
+  repro: { status: string; relay_tx: string | null } | undefined, fix: { status: string; message: string | null; relay_tx: string | null } | undefined,
+): BountyView["nextAction"] {
+  if (dev.pendingTx || rev.pendingTx) return { text: "Payout relayed to the escrow. Waiting for the receipt.", actor: null };
+  if (rev.share === "locked") {
+    if (repro?.status === "verified") return { text: "Bug reproduced and attested. The signed proof can be submitted by anyone.", actor: "anyone" };
+    return { text: `Waiting for @${rev.login} to reproduce the bug: ${b.test_name} must fail with "${b.expected_failure}"`, actor: "reviewer" };
+  }
+  if (dev.share === "locked") {
+    if (fix?.status === "verified") return { text: "Fix verified and attested. The signed proof can be submitted by anyone.", actor: "anyone" };
+    if (fix?.status === "rejected") return { text: `Fix not accepted: ${fix.message}`, actor: "developer" };
+    if (!pr) return { text: `Bug reproduced. Waiting for @${dev.login} to open a fix PR that makes ${b.test_name} pass`, actor: "developer" };
+    if (pr.merged_at) return { text: `PR #${pr.number} merged. Waiting for CI on the merge commit.`, actor: null };
+    return { text: `Waiting for PR #${pr.number} to be merged. The same test must pass on the merge commit.`, actor: "maintainer" };
+  }
+  return { text: "Both payouts are settled", actor: null };
 }
 
 function nextAction(
@@ -639,6 +752,14 @@ function nextAction(
     return { text: latest?.stale ? `New commits landed. Waiting for @${rev.login} to review again.` : `Waiting for @${rev.login} to review PR #${pr.number}`, actor: "reviewer" };
   if (latest?.outcome === "CHANGES_REQUESTED" && latest.stale === false) return { text: "Waiting for the developer to update the PR", actor: "developer" };
   return { text: `Waiting for PR #${pr.number} to be merged`, actor: "maintainer" };
+}
+
+function proofSummary(b: BountyRow, s: Shares) {
+  const proofs = proofsOf(b.id);
+  const repro = proofs.find((p) => p.kind === "repro");
+  if (s.reviewer === "locked") return repro?.status === "verified" ? "Bug reproduced, payout pending" : "Waiting for a reproduction";
+  if (s.developer === "locked") return proofs.find((p) => p.kind === "fix")?.status === "verified" ? "Fix verified, payout pending" : "Bug reproduced, waiting for a fix";
+  return "Settled";
 }
 
 export function listBounties(viewer: SessionUser | null, t = now()): BountySummary[] {
@@ -667,7 +788,8 @@ export function listBounties(viewer: SessionUser | null, t = now()): BountySumma
       id: b.id, title: b.title, repo: b.repo_full_name, issueNo: b.issue_no, totalUnits: b.total_units,
       developer: { login: b.developer_login, amount: developer.toString(), share: s.developer },
       reviewer: { login: b.reviewer_login, amount: reviewer.toString(), share: s.reviewer },
-      phase, nextAction: next, expiresAt: b.expires_at, roles, needs,
+      phase, nextAction: b.payout_mode === "proof" && phase === "active" ? proofSummary(b, s) : next, expiresAt: b.expires_at, roles, needs,
+      payoutMode: b.payout_mode,
     };
   });
 }

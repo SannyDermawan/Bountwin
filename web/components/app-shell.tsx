@@ -7,7 +7,7 @@ import { ChevronDown, LogOut, Plus, RefreshCw, Wallet as WalletIcon, ShieldCheck
 import { chain, shortHex } from "@/lib/chain";
 import { demoWalletsEnabled } from "@/lib/client/wallet";
 import { formatAmount } from "@/lib/money";
-import type { Role } from "@/lib/types";
+import type { Persona } from "@/lib/types";
 import { useApp, type WalletIssue } from "./providers";
 import { Avatar, Callout, Github, Logo, cx } from "./ui";
 
@@ -40,10 +40,11 @@ function Popover({ trigger, children, label }: { trigger: (open: boolean) => Rea
   );
 }
 
-const PERSONAS: { role: Role; login: string; label: string }[] = [
+const PERSONAS: { role: Persona; login: string; label: string }[] = [
   { role: "maintainer", login: "maya-maintainer", label: "Maya · maintainer" },
   { role: "developer", login: "andi-dev", label: "Andi · developer" },
   { role: "reviewer", login: "budi-review", label: "Budi · reviewer" },
+  { role: "agent", login: "repro-agent", label: "repro-agent · AI reviewer" },
 ];
 
 function Account() {

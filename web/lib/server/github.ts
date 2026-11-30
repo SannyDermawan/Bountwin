@@ -22,7 +22,7 @@ export type GhPull = {
   html_url: string;
   state: "open" | "closed";
   user: GhUser;
-  base: { ref: string; repo: { id: number; full_name: string } };
+  base: { ref: string; sha?: string; repo: { id: number; full_name: string } };
   head: { sha: string };
   merged_at: string | null;
   merge_commit_sha: string | null;
@@ -83,10 +83,16 @@ export const FIXTURE_USERS = {
   maintainer: { id: 9001, login: "maya-maintainer", avatar_url: "/avatars/maya.svg" },
   developer: { id: 9002, login: "andi-dev", avatar_url: "/avatars/andi.svg" },
   reviewer: { id: 9003, login: "budi-review", avatar_url: "/avatars/budi.svg" },
+  // An AI reviewer agent with its own GitHub identity and wallet (see /agent).
+  agent: { id: 9004, login: "repro-agent", avatar_url: "/avatars/agent.svg" },
 } as const;
 
+/** Logins that belong to automated agents, shown with an "AI agent" label. Extend with AGENT_LOGINS=a,b. */
+export const agentLogins = () =>
+  new Set([FIXTURE_USERS.agent.login, ...(process.env.AGENT_LOGINS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)]);
+
 function seedFixture(): FixtureState {
-  const { maintainer, developer, reviewer } = FIXTURE_USERS;
+  const { maintainer, developer, reviewer, agent } = FIXTURE_USERS;
   const repo = (id: number, name: string): FixtureState["repos"][number] => ({
     id,
     full_name: `bountwin-labs/${name}`,
@@ -103,7 +109,7 @@ function seedFixture(): FixtureState {
     html_url: `https://github.com/bountwin-labs/${repoName}/issues/${number}`,
   });
   return {
-    users: [maintainer, developer, reviewer],
+    users: [maintainer, developer, reviewer, agent],
     repos: [repo(7001, "ledger-kit"), repo(7002, "invoice-cli")],
     issues: [
       issue(7001, "ledger-kit", 42, "Invoice totals drift by one cent with zero-decimal currencies"),
@@ -118,7 +124,12 @@ function seedFixture(): FixtureState {
 
 export function fixture(): FixtureState {
   const row = one<{ value: string }>("SELECT value FROM kv WHERE key = 'github_fixture'");
-  if (row) return JSON.parse(row.value);
+  if (row) {
+    const s = JSON.parse(row.value) as FixtureState;
+    // Older local databases predate the agent persona.
+    if (!s.users.some((u) => u.id === FIXTURE_USERS.agent.id)) s.users.push(FIXTURE_USERS.agent);
+    return s;
+  }
   const s = seedFixture();
   saveFixture(s);
   return s;
@@ -179,6 +190,25 @@ export async function listReviews(fullName: string, number: number, token?: stri
     return fixture().reviews.filter((r) => r.repo_id === repo?.id && r.pull === number).map((r) => structuredClone(r));
   }
   return gh<GhReview[]>(`/repos/${fullName}/pulls/${number}/reviews?per_page=100`, token);
+}
+
+/** Files a PR changes, relative to its base. */
+export async function listPullFiles(fullName: string, number: number, token?: string | null): Promise<string[]> {
+  if (githubMode() === "fixture") {
+    const { changedFiles } = await import("./fixture-repo");
+    const p = await getPull(fullName, number, token);
+    return p.base.sha ? changedFiles(p.base.sha, p.head.sha) : [];
+  }
+  const files = await gh<{ filename: string }[]>(`/repos/${fullName}/pulls/${number}/files?per_page=100`, token);
+  return files.map((f) => f.filename).sort();
+}
+
+export type GhCheckRun = { id: number; name: string; head_sha: string; status: string; conclusion: string | null; html_url: string; app: { slug: string } | null; output: { title: string | null; summary: string | null; text: string | null } };
+
+/** Check runs named `name` on a commit (live GitHub only). */
+export async function listCheckRuns(fullName: string, sha: string, name: string, token?: string | null): Promise<GhCheckRun[]> {
+  const r = await gh<{ check_runs: GhCheckRun[] }>(`/repos/${fullName}/commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&per_page=20`, token);
+  return r.check_runs;
 }
 
 /** Does the PR text reference the issue (#42, closes #42, or the full issue URL)? */

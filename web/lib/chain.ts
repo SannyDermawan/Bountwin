@@ -83,17 +83,23 @@ export type ShareStatus = "none" | "locked" | "paid" | "refunded";
 export const shareName = (n: number): ShareStatus => (["none", "locked", "paid", "refunded"] as const)[n] ?? "none";
 
 export const escrowAbi = parseAbi([
-  "struct Bounty { address funder; address developer; address reviewer; uint64 expiresAt; uint16 reviewerBps; uint8 developerShare; uint8 reviewerShare; uint128 developerAmount; uint128 reviewerAmount; bytes32 termsHash; }",
+  "struct Bounty { address funder; address developer; address reviewer; uint64 expiresAt; uint16 reviewerBps; uint8 developerShare; uint8 reviewerShare; uint128 developerAmount; uint128 reviewerAmount; bytes32 termsHash; address attestor; }",
+  "struct Terms { bytes32 termsHash; address developer; address reviewer; address attestor; uint256 total; uint16 reviewerBps; uint64 expiresAt; }",
   "function token() view returns (address)",
-  "function fund(bytes32 id, bytes32 termsHash, address developer, address reviewer, uint256 total, uint16 reviewerBps, uint64 expiresAt)",
+  "function fund(bytes32 id, Terms t)",
+  "function fundWithPermit(bytes32 id, Terms t, uint256 deadline, uint8 v, bytes32 r, bytes32 s)",
   "function releaseReview(bytes32 id, bytes32 evidenceHash)",
   "function releaseDeveloper(bytes32 id, bytes32 mergeEvidenceHash)",
+  "function releaseWithAttestation(bytes32 id, uint8 kind, bytes32 evidenceHash, uint256 deadline, bytes signature)",
+  "function releaseDigest(bytes32 id, uint8 kind, bytes32 evidenceHash, uint256 deadline) view returns (bytes32)",
   "function refundExpired(bytes32 id)",
   "function getBounty(bytes32 id) view returns (Bounty)",
   "function totals(bytes32 id) view returns (uint256 funded, uint256 paid, uint256 locked, uint256 refunded)",
   "event Funded(bytes32 indexed id, address indexed funder, bytes32 termsHash, address developer, address reviewer, uint256 developerAmount, uint256 reviewerAmount, uint64 expiresAt)",
+  "event AttestorSet(bytes32 indexed id, address indexed attestor)",
   "event ReviewReleased(bytes32 indexed id, address indexed reviewer, uint256 amount, bytes32 evidenceHash)",
   "event DeveloperReleased(bytes32 indexed id, address indexed developer, uint256 amount, bytes32 mergeEvidenceHash)",
+  "event Attested(bytes32 indexed id, uint8 kind, address indexed attestor, address relayer)",
   "event Refunded(bytes32 indexed id, address indexed funder, uint256 amount)",
   "error IdAlreadyUsed()",
   "error ZeroValue()",
@@ -110,12 +116,19 @@ export const escrowAbi = parseAbi([
   "error NotExpired()",
   "error ShareNotLocked()",
   "error NothingToRefund()",
+  "error NoAttestor()",
+  "error InvalidKind()",
+  "error AttestationExpired()",
+  "error InvalidAttestation()",
 ]);
 
 export const erc20Abi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
   "function allowance(address owner, address spender) view returns (uint256)",
   "function approve(address spender, uint256 amount) returns (bool)",
+  "function name() view returns (string)",
+  "function nonces(address owner) view returns (uint256)",
+  "function DOMAIN_SEPARATOR() view returns (bytes32)",
   "function decimals() view returns (uint8)",
 ]);
 

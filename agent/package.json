@@ -1,0 +1,11 @@
+{
+  "name": "bountwin-repro-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reference reviewer agent for Bountwin: reproduces a bug with one test and claims the reviewer share.",
+  "bin": { "bountwin-repro-agent": "reviewer.mjs" },
+  "scripts": { "start": "node reviewer.mjs" },
+  "license": "MIT",
+  "dependencies": { "viem": "2.58.8" }
+}

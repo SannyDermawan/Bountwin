@@ -1,6 +1,7 @@
 import { body, handle } from "@/lib/server/api";
 import { acceptTerms, attachReview, linkPull, loadBounty, prepareFund, prepareRelease, recordTx } from "@/lib/server/bounties";
 import { HttpError, requireUser } from "@/lib/server/session";
+import { submitRepro } from "@/lib/server/proofs";
 import type { TxKind } from "@/lib/chain";
 
 type Ctx = { params: Promise<{ id: string; action: string }> };
@@ -27,6 +28,8 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
         expectedResult: String(b.expectedResult ?? ""),
       });
       return { ok: true };
+    case "repro":
+      return submitRepro(u, id, Number(b.number));
     case "release":
       if (b.kind !== "review" && b.kind !== "developer") throw new HttpError(400, "Unknown payout");
       return prepareRelease(u, id, b.kind);

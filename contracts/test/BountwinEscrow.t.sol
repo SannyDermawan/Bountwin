@@ -31,7 +31,16 @@ contract BountwinEscrowTest is Test {
 
     function _fund(bytes32 id, uint256 total, uint16 bps) internal {
         vm.prank(funder);
-        escrow.fund(id, TERMS, dev, rev, total, bps, uint64(block.timestamp + 7 days));
+        escrow.fund(id, _t(TERMS, dev, rev, total, bps, uint64(block.timestamp + 7 days)));
+    }
+
+    /// @dev Manual-approval terms (no attestor), matching the v1 call shape.
+    function _t(bytes32 terms, address d, address r, uint256 total, uint16 bps, uint64 exp)
+        internal
+        pure
+        returns (BountwinEscrow.Terms memory)
+    {
+        return BountwinEscrow.Terms(terms, d, r, address(0), total, bps, exp);
     }
 
     function _assertInvariant(bytes32 id) internal view {
@@ -90,7 +99,7 @@ contract BountwinEscrowTest is Test {
     function test_revertsWhenAShareRoundsToZero() public {
         vm.prank(funder);
         vm.expectRevert(BountwinEscrow.ZeroShare.selector);
-        escrow.fund(ID, TERMS, dev, rev, 1, 2000, uint64(block.timestamp + 1 days));
+        escrow.fund(ID, _t(TERMS, dev, rev, 1, 2000, uint64(block.timestamp + 1 days)));
     }
 
     // ---- Validation
@@ -98,23 +107,23 @@ contract BountwinEscrowTest is Test {
         uint64 exp = uint64(block.timestamp + 1 days);
         vm.startPrank(funder);
         vm.expectRevert(BountwinEscrow.ZeroValue.selector);
-        escrow.fund(ID, TERMS, dev, rev, 0, 2000, exp);
+        escrow.fund(ID, _t(TERMS, dev, rev, 0, 2000, exp));
         vm.expectRevert(BountwinEscrow.ZeroValue.selector);
-        escrow.fund(bytes32(0), TERMS, dev, rev, HUNDRED, 2000, exp);
+        escrow.fund(bytes32(0), _t(TERMS, dev, rev, HUNDRED, 2000, exp));
         vm.expectRevert(BountwinEscrow.ZeroValue.selector);
-        escrow.fund(ID, bytes32(0), dev, rev, HUNDRED, 2000, exp);
+        escrow.fund(ID, _t(bytes32(0), dev, rev, HUNDRED, 2000, exp));
         vm.expectRevert(BountwinEscrow.ZeroAddress.selector);
-        escrow.fund(ID, TERMS, address(0), rev, HUNDRED, 2000, exp);
+        escrow.fund(ID, _t(TERMS, address(0), rev, HUNDRED, 2000, exp));
         vm.expectRevert(BountwinEscrow.DuplicateRole.selector);
-        escrow.fund(ID, TERMS, dev, dev, HUNDRED, 2000, exp);
+        escrow.fund(ID, _t(TERMS, dev, dev, HUNDRED, 2000, exp));
         vm.expectRevert(BountwinEscrow.DuplicateRole.selector);
-        escrow.fund(ID, TERMS, funder, rev, HUNDRED, 2000, exp);
+        escrow.fund(ID, _t(TERMS, funder, rev, HUNDRED, 2000, exp));
         vm.expectRevert(BountwinEscrow.InvalidBps.selector);
-        escrow.fund(ID, TERMS, dev, rev, HUNDRED, 0, exp);
+        escrow.fund(ID, _t(TERMS, dev, rev, HUNDRED, 0, exp));
         vm.expectRevert(BountwinEscrow.InvalidBps.selector);
-        escrow.fund(ID, TERMS, dev, rev, HUNDRED, 10_000, exp);
+        escrow.fund(ID, _t(TERMS, dev, rev, HUNDRED, 10_000, exp));
         vm.expectRevert(BountwinEscrow.ExpiryInPast.selector);
-        escrow.fund(ID, TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp));
+        escrow.fund(ID, _t(TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp)));
         vm.stopPrank();
     }
 
@@ -131,7 +140,7 @@ contract BountwinEscrowTest is Test {
         vm.startPrank(funder);
         fee.approve(address(e), HUNDRED);
         vm.expectRevert(BountwinEscrow.TransferMismatch.selector);
-        e.fund(ID, TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp + 1 days));
+        e.fund(ID, _t(TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp + 1 days)));
         vm.stopPrank();
     }
 
@@ -242,6 +251,164 @@ contract BountwinEscrowTest is Test {
         assertEq(locked1, 20e6, "refunding bounty 2 must not touch bounty 1");
         _assertInvariant(ID);
         _assertInvariant(id2);
+    }
+
+    // ---- Attestations: a signed proof from the bounty's attestor releases one share
+    function _fundAttested(uint256 attKey) internal returns (address att) {
+        att = vm.addr(attKey);
+        vm.prank(funder);
+        escrow.fund(ID, BountwinEscrow.Terms(TERMS, dev, rev, att, HUNDRED, 2000, uint64(block.timestamp + 7 days)));
+    }
+
+    function _sign(uint256 key, bytes32 id, uint8 kind, bytes32 ev, uint256 deadline) internal view returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, escrow.releaseDigest(id, kind, ev, deadline));
+        return abi.encodePacked(r, s, v);
+    }
+
+    function test_attestedFlowPaysReviewerBeforeTheFix() public {
+        uint256 attKey = 0xA77E57;
+        address att = _fundAttested(attKey);
+        uint256 dl = block.timestamp + 1 hours;
+
+        // anyone can relay the attestation; the reviewer is paid while the developer share stays locked
+        bytes memory reviewProof = _sign(attKey, ID, 0, EVIDENCE, dl);
+        bytes memory mergeProof = _sign(attKey, ID, 1, MERGE, dl);
+        vm.expectEmit(true, true, false, true);
+        emit BountwinEscrow.Attested(ID, 0, att, stranger);
+        vm.prank(stranger);
+        escrow.releaseWithAttestation(ID, 0, EVIDENCE, dl, reviewProof);
+        assertEq(usd.balanceOf(rev), 20e6);
+        assertEq(usd.balanceOf(stranger), 0);
+        (, uint256 paid, uint256 locked,) = escrow.totals(ID);
+        assertEq(paid, 20e6);
+        assertEq(locked, 80e6);
+
+        vm.prank(rev); // the worker itself can submit its own proof too
+        escrow.releaseWithAttestation(ID, 1, MERGE, dl, mergeProof);
+        assertEq(usd.balanceOf(dev), 80e6);
+        assertEq(usd.balanceOf(address(escrow)), 0);
+        _assertInvariant(ID);
+    }
+
+    function test_attestationRejections() public {
+        uint256 attKey = 0xA77E57;
+        _fundAttested(attKey);
+        uint256 dl = block.timestamp + 1 hours;
+        bytes memory good = _sign(attKey, ID, 0, EVIDENCE, dl);
+        bytes memory wrongSigner = _sign(0xBAD, ID, 0, EVIDENCE, dl);
+        bytes memory kind2 = _sign(attKey, ID, 2, EVIDENCE, dl);
+        bytes memory zeroEv = _sign(attKey, ID, 0, bytes32(0), dl);
+        bytes memory late = _sign(attKey, ID, 1, MERGE, dl);
+
+        vm.expectRevert(BountwinEscrow.InvalidAttestation.selector); // wrong signer
+        escrow.releaseWithAttestation(ID, 0, EVIDENCE, dl, wrongSigner);
+        vm.expectRevert(BountwinEscrow.InvalidAttestation.selector); // evidence swapped after signing
+        escrow.releaseWithAttestation(ID, 0, MERGE, dl, good);
+        vm.expectRevert(BountwinEscrow.InvalidAttestation.selector); // review proof used for the developer share
+        escrow.releaseWithAttestation(ID, 1, EVIDENCE, dl, good);
+        vm.expectRevert(BountwinEscrow.InvalidAttestation.selector); // garbage signature
+        escrow.releaseWithAttestation(ID, 0, EVIDENCE, dl, hex"1234");
+        vm.expectRevert(BountwinEscrow.InvalidKind.selector);
+        escrow.releaseWithAttestation(ID, 2, EVIDENCE, dl, kind2);
+        vm.expectRevert(BountwinEscrow.ZeroValue.selector);
+        escrow.releaseWithAttestation(ID, 0, bytes32(0), dl, zeroEv);
+
+        escrow.releaseWithAttestation(ID, 0, EVIDENCE, dl, good);
+        vm.expectRevert(BountwinEscrow.ShareNotLocked.selector); // replay
+        escrow.releaseWithAttestation(ID, 0, EVIDENCE, dl, good);
+
+        vm.warp(dl + 1);
+        vm.expectRevert(BountwinEscrow.AttestationExpired.selector);
+        escrow.releaseWithAttestation(ID, 1, MERGE, dl, late);
+    }
+
+    function test_attestationStopsAtBountyExpiry() public {
+        uint256 attKey = 0xA77E57;
+        _fundAttested(attKey);
+        uint256 dl = block.timestamp + 30 days;
+        bytes memory sig = _sign(attKey, ID, 1, MERGE, dl);
+        vm.warp(block.timestamp + 7 days);
+        vm.expectRevert(BountwinEscrow.Expired.selector);
+        escrow.releaseWithAttestation(ID, 1, MERGE, dl, sig);
+        escrow.refundExpired(ID); // the locked total still only goes back to the funder
+        assertEq(usd.balanceOf(funder), 1_000e6);
+    }
+
+    function test_noAttestorMeansManualOnly() public {
+        _fund(ID, HUNDRED, 2000);
+        uint256 dl = block.timestamp + 1 hours;
+        bytes memory sig = _sign(0xA77E57, ID, 0, EVIDENCE, dl);
+        vm.expectRevert(BountwinEscrow.NoAttestor.selector);
+        escrow.releaseWithAttestation(ID, 0, EVIDENCE, dl, sig);
+    }
+
+    function test_attestorCannotBeARecipientButCanBeTheFunder() public {
+        uint64 exp = uint64(block.timestamp + 1 days);
+        vm.startPrank(funder);
+        vm.expectRevert(BountwinEscrow.DuplicateRole.selector);
+        escrow.fund(ID, BountwinEscrow.Terms(TERMS, dev, rev, rev, HUNDRED, 2000, exp));
+        vm.expectRevert(BountwinEscrow.DuplicateRole.selector);
+        escrow.fund(ID, BountwinEscrow.Terms(TERMS, dev, rev, dev, HUNDRED, 2000, exp));
+        escrow.fund(ID, BountwinEscrow.Terms(TERMS, dev, rev, funder, HUNDRED, 2000, exp));
+        vm.stopPrank();
+        assertEq(escrow.getBounty(ID).attestor, funder);
+    }
+
+    function test_funderCanStillReleaseManuallyWithAnAttestor() public {
+        _fundAttested(0xA77E57);
+        vm.prank(funder);
+        escrow.releaseReview(ID, EVIDENCE);
+        assertEq(usd.balanceOf(rev), 20e6);
+    }
+
+    // ---- Permit funding: one signature instead of approve + fund
+    function _permitSig(uint256 key, address owner, uint256 value, uint256 deadline)
+        internal
+        view
+        returns (uint8 v, bytes32 r, bytes32 s)
+    {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                owner,
+                address(escrow),
+                value,
+                usd.nonces(owner),
+                deadline
+            )
+        );
+        (v, r, s) = vm.sign(key, keccak256(abi.encodePacked("\x19\x01", usd.DOMAIN_SEPARATOR(), structHash)));
+    }
+
+    function test_fundWithPermit() public {
+        (address owner, uint256 key) = makeAddrAndKey("permit-funder");
+        usd.mint(owner, HUNDRED);
+        uint256 dl = block.timestamp + 1 hours;
+        (uint8 v, bytes32 r, bytes32 s) = _permitSig(key, owner, HUNDRED, dl);
+        vm.prank(owner);
+        escrow.fundWithPermit(ID, _t(TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp + 1 days)), dl, v, r, s);
+        assertEq(usd.balanceOf(address(escrow)), HUNDRED);
+        assertEq(usd.allowance(owner, address(escrow)), 0);
+        assertEq(escrow.getBounty(ID).funder, owner);
+    }
+
+    function test_fundWithPermitSurvivesAFrontRunPermit() public {
+        (address owner, uint256 key) = makeAddrAndKey("permit-funder");
+        usd.mint(owner, HUNDRED);
+        uint256 dl = block.timestamp + 1 hours;
+        (uint8 v, bytes32 r, bytes32 s) = _permitSig(key, owner, HUNDRED, dl);
+        usd.permit(owner, address(escrow), HUNDRED, dl, v, r, s); // someone submits the permit first
+        vm.prank(owner);
+        escrow.fundWithPermit(ID, _t(TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp + 1 days)), dl, v, r, s);
+        assertEq(usd.balanceOf(address(escrow)), HUNDRED);
+    }
+
+    function test_badPermitWithoutAllowanceFails() public {
+        (address owner,) = makeAddrAndKey("permit-funder");
+        usd.mint(owner, HUNDRED);
+        vm.prank(owner);
+        vm.expectRevert(); // permit ignored, transferFrom has no allowance
+        escrow.fundWithPermit(ID, _t(TERMS, dev, rev, HUNDRED, 2000, uint64(block.timestamp + 1 days)), 0, 27, bytes32(0), bytes32(0));
     }
 
     // ---- Fuzz: split math + invariant across any sequence

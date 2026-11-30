@@ -4,7 +4,7 @@ import type { Address } from "viem";
 import { chain, erc20Abi } from "@/lib/chain";
 import { api } from "@/lib/client/api";
 import { connectInjected, currentChainId, demoWallet, demoWalletsEnabled, ensureChain, friendly, getInjected, publicClient, type Wallet } from "@/lib/client/wallet";
-import type { Role } from "@/lib/types";
+import type { Role, Persona } from "@/lib/types";
 
 type Me = { mode: "live" | "fixture"; user: { githubId: number; login: string; avatarUrl: string | null; wallet: string | null } | null };
 type Balances = { native: bigint; token: bigint; at: number } | null;
@@ -30,7 +30,7 @@ type Ctx = {
   connect: () => Promise<Wallet | null>;
   switchChain: () => Promise<void>;
   bindWallet: (w?: Wallet) => Promise<void>;
-  signInDemo: (role: Role) => Promise<void>;
+  signInDemo: (role: Persona) => Promise<void>;
   signOut: () => Promise<void>;
   refreshBalances: () => Promise<void>;
   issueFor: (expected?: string | null) => WalletIssue;
@@ -165,7 +165,7 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 
   const signInDemo = useCallback(
-    async (role: Role) => {
+    async (role: Persona) => {
       setBusy("signin");
       setError(null);
       try {

@@ -9,7 +9,7 @@ import type { Hash } from "viem";
 import { chain, erc20Abi, escrowAbi, explorerTx, shortHex } from "@/lib/chain";
 import { ApiError, api } from "@/lib/client/api";
 import { useTx, type TxState } from "@/lib/client/use-tx";
-import { publicClient } from "@/lib/client/wallet";
+import { publicClient, signPermit } from "@/lib/client/wallet";
 import { formatAmount } from "@/lib/money";
 import type { BountyView, FundArgs, Role, ShareView } from "@/lib/types";
 import { WalletGate } from "./app-shell";
@@ -394,7 +394,7 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
         {ready ? (
           <>
             <p className="text-[0.8125rem] text-muted">
-              Both contributors accepted terms v{v.version}. You will approve an allowance of <Amount units={v.totalUnits} /> and then lock it. Deadline: {utc(v.expiresAt)}. Terms are fixed once funded.
+              Both contributors accepted terms v{v.version}. You sign one permit for <Amount units={v.totalUnits} /> and send one transaction that locks it. Deadline: {utc(v.expiresAt)}. Terms are fixed once funded.
             </p>
             <WalletGate issue={issueFor()}>
               {(lowToken || lowGas) && (
@@ -416,25 +416,46 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
                   call(async () => {
                     const args = await api<FundArgs>(`/api/bounties/${v.id}/fund`, { body: { version: v.version } });
                     const account = wallet!.client.account ?? wallet!.address;
-                    const allowance = await publicClient.readContract({ address: chain.token.address, abi: erc20Abi, functionName: "allowance", args: [wallet!.address, chain.escrow!] });
-                    if (allowance < BigInt(args.total)) {
-                      const ok = await tx.run("Allowance", "approve", () =>
-                        wallet!.client.writeContract({ address: chain.token.address, abi: erc20Abi, functionName: "approve", args: [chain.escrow!, BigInt(args.total)], account, chain: wallet!.client.chain }),
+                    const total = BigInt(args.total);
+                    const terms = {
+                      termsHash: args.termsHash, developer: args.developer, reviewer: args.reviewer, attestor: args.attestor,
+                      total, reviewerBps: args.reviewerBps, expiresAt: BigInt(args.expiresAt),
+                    };
+                    const fund = () =>
+                      tx.run("Funding", "fund", () =>
+                        wallet!.client.writeContract({ address: chain.escrow!, abi: escrowAbi, functionName: "fund", args: [args.fundingId, terms], account, chain: wallet!.client.chain }),
                       );
-                      if (!ok) return;
+                    const allowance = await publicClient.readContract({ address: chain.token.address, abi: erc20Abi, functionName: "allowance", args: [wallet!.address, chain.escrow!] });
+                    if (allowance >= total) {
+                      await fund();
+                    } else {
+                      // One signature (EIP-2612 permit) + one transaction; tokens without permit fall back to approve + fund.
+                      let permit: Awaited<ReturnType<typeof signPermit>> | null = null;
+                      try {
+                        permit = await signPermit(wallet!, chain.escrow!, total);
+                      } catch (e) {
+                        if (!(e instanceof Error && e.message === "permit-unsupported")) throw e;
+                      }
+                      if (permit) {
+                        const p = permit;
+                        await tx.run("Funding", "fund", () =>
+                          wallet!.client.writeContract({
+                            address: chain.escrow!, abi: escrowAbi, functionName: "fundWithPermit",
+                            args: [args.fundingId, terms, p.deadline, p.v, p.r, p.s], account, chain: wallet!.client.chain,
+                          }),
+                        );
+                      } else {
+                        const ok = await tx.run("Allowance", "approve", () =>
+                          wallet!.client.writeContract({ address: chain.token.address, abi: erc20Abi, functionName: "approve", args: [chain.escrow!, total], account, chain: wallet!.client.chain }),
+                        );
+                        if (ok) await fund();
+                      }
                     }
-                    await tx.run("Funding", "fund", () =>
-                      wallet!.client.writeContract({
-                        address: chain.escrow!, abi: escrowAbi, functionName: "fund",
-                        args: [args.fundingId, args.termsHash, args.developer, args.reviewer, BigInt(args.total), args.reviewerBps, BigInt(args.expiresAt)],
-                        account, chain: wallet!.client.chain,
-                      }),
-                    );
                     refreshBalances();
                   })
                 }
               >
-                <Lock size={15} aria-hidden /> Approve and fund {formatAmount(total)} tUSD8
+                <Lock size={15} aria-hidden /> Sign and fund {formatAmount(total)} tUSD8
               </button>
             </WalletGate>
           </>

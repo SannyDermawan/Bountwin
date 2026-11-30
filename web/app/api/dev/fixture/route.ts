@@ -1,7 +1,8 @@
 import { body, handle } from "@/lib/server/api";
 import { getRow } from "@/lib/server/bounties";
 import { fakeSha, fixture, FIXTURE_USERS, githubMode, saveFixture } from "@/lib/server/github";
-import { assertSameOrigin, HttpError } from "@/lib/server/session";
+import { assertSameOrigin, HttpError, requireUser } from "@/lib/server/session";
+import { commit, filesAt, INVOICE_FIXED, mainSha, mergeInto } from "@/lib/server/fixture-repo";
 
 // Simulates what happens on GitHub (outside Bountwin) for the localhost demo.
 // Only exists in fixture mode; with a real OAuth app these events come from github.com.
@@ -12,6 +13,9 @@ type Action =
   | { action: "dismissReview"; bountyId: string }
   | { action: "merge"; bountyId: string }
   | { action: "state" }
+  | { action: "files"; bountyId: string }
+  | { action: "openRepro"; bountyId: string; content: string }
+  | { action: "updateRepro"; bountyId: string; number: number; content: string }
   | { action: "newIssue"; title?: string };
 
 export const POST = handle(async (req: Request) => {
@@ -34,12 +38,56 @@ export const POST = handle(async (req: Request) => {
   const pulls = s.pulls.filter((p) => p.repo_id === b.repo_id);
   const pull = pulls.at(-1);
   const sha = () => fakeSha(++s.seq);
+  const proofMode = b.payout_mode === "proof" && !!b.test_path;
   const ts = () => new Date().toISOString();
 
   switch (a.action) {
+    case "files":
+      // What an agent can read from the repository: the default branch at its current commit.
+      return { commit: mainSha(), files: filesAt(mainSha()) };
+    case "openRepro":
+    case "updateRepro": {
+      // Pushed by the reviewer's own GitHub identity (a person or an agent account), never by Bountwin.
+      const me = await requireUser();
+      if (me.github_id !== b.reviewer_github_id) throw new HttpError(403, "Only the named reviewer can push a reproduction");
+      if (!proofMode) throw new HttpError(409, "This bounty does not pay on CI proof");
+      const content = String(a.content ?? "");
+      if (!content.trim() || content.length > 20_000) throw new HttpError(400, "The test file is empty or too large");
+      const head = commit(mainSha(), { [b.test_path!]: content });
+      if (a.action === "updateRepro") {
+        const pr = s.pulls.find((p) => p.repo_id === repo.id && p.number === a.number);
+        if (!pr || pr.user.id !== me.github_id) throw new HttpError(404, "Reproduction PR not found");
+        Object.assign(pr, { head: { sha: head }, base: { ...pr.base, sha: mainSha() } });
+        saveFixture(s);
+        return { number: pr.number, sha: head };
+      }
+      const number = 50 + s.seq++ % 40 + pulls.length;
+      const author = s.users.find((u) => u.id === me.github_id)!;
+      s.pulls.push({
+        repo_id: repo.id,
+        number,
+        title: `Reproduce #${b.issue_no}: ${b.test_name}`,
+        body: `Reproduces #${b.issue_no}. Adds ${b.test_path}, which fails on ${b.base_branch} with the agreed failure.`,
+        html_url: `${repo.html_url}/pull/${number}`,
+        state: "open",
+        user: author,
+        base: { ref: b.base_branch, sha: mainSha(), repo: { id: repo.id, full_name: repo.full_name } },
+        head: { sha: head },
+        merged_at: null,
+        merge_commit_sha: null,
+      });
+      saveFixture(s);
+      return { number, sha: head };
+    }
     case "openPull": {
       const number = 50 + s.seq++ % 40 + pulls.length;
       const dev = s.users.find((u) => u.id === b.developer_github_id) ?? FIXTURE_USERS.developer;
+      // The fix keeps the reviewer's test file byte for byte; CI must run that exact test on the merge commit.
+      const fixCommit = () => {
+        const reproPr = s.pulls.filter((p) => p.repo_id === repo.id && p.user.id === b.reviewer_github_id).at(-1);
+        const test = reproPr ? filesAt(reproPr.head.sha)?.[b.test_path!] : undefined;
+        return commit(mainSha(), { "src/invoice.js": INVOICE_FIXED, ...(test ? { [b.test_path!]: test } : {}) });
+      };
       s.pulls.push({
         repo_id: repo.id,
         number,
@@ -48,18 +96,20 @@ export const POST = handle(async (req: Request) => {
         html_url: `${repo.html_url}/pull/${number}`,
         state: "open",
         user: dev,
-        base: { ref: a.wrongBranch ? "develop" : b.base_branch, repo: { id: repo.id, full_name: repo.full_name } },
-        head: { sha: sha() },
+        base: { ref: a.wrongBranch ? "develop" : b.base_branch, sha: mainSha(), repo: { id: repo.id, full_name: repo.full_name } },
+        head: { sha: proofMode ? fixCommit() : sha() },
         merged_at: null,
         merge_commit_sha: null,
       });
       saveFixture(s);
       return { number };
     }
-    case "pushCommit":
-      if (!pull) throw new HttpError(409, "Open a PR first");
-      pull.head.sha = sha();
+    case "pushCommit": {
+      const devPull = pulls.filter((p) => p.user.id === b.developer_github_id).at(-1) ?? pull;
+      if (!devPull) throw new HttpError(409, "Open a PR first");
+      devPull.head.sha = filesAt(devPull.head.sha) ? commit(devPull.head.sha, {}) : sha();
       break;
+    }
     case "review": {
       if (!pull) throw new HttpError(409, "Open a PR first");
       const rev = s.users.find((u) => u.id === b.reviewer_github_id) ?? FIXTURE_USERS.reviewer;
@@ -84,10 +134,13 @@ export const POST = handle(async (req: Request) => {
       r.state = "DISMISSED";
       break;
     }
-    case "merge":
-      if (!pull) throw new HttpError(409, "Open a PR first");
-      Object.assign(pull, { state: "closed", merged_at: ts(), merge_commit_sha: sha() });
+    case "merge": {
+      const devPull = pulls.filter((p) => p.user.id === b.developer_github_id).at(-1) ?? pull;
+      if (!devPull) throw new HttpError(409, "Open a PR first");
+      const merged = filesAt(devPull.head.sha) ? mergeInto(devPull.head.sha) : sha();
+      Object.assign(devPull, { state: "closed", merged_at: ts(), merge_commit_sha: merged });
       break;
+    }
   }
   saveFixture(s);
   return { ok: true };

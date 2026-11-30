@@ -154,6 +154,34 @@ const MIGRATIONS: string[] = [
   );
   CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // v2: pay on CI proof. The test spec is part of the terms; proofs record what CI showed at which commit.
+  `
+  ALTER TABLE bounties ADD COLUMN payout_mode TEXT NOT NULL DEFAULT 'manual';
+  ALTER TABLE bounties ADD COLUMN test_path TEXT;
+  ALTER TABLE bounties ADD COLUMN test_name TEXT;
+  ALTER TABLE bounties ADD COLUMN expected_failure TEXT;
+  ALTER TABLE bounties ADD COLUMN attestor_address TEXT;
+  CREATE TABLE proofs (
+    id INTEGER PRIMARY KEY,
+    bounty_id TEXT NOT NULL REFERENCES bounties(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('repro', 'fix')),
+    pr_number INTEGER NOT NULL,
+    commit_sha TEXT NOT NULL,
+    author_id INTEGER,
+    test_file_hash TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message TEXT,
+    report TEXT NOT NULL,
+    run_url TEXT,
+    evidence_hash TEXT NOT NULL,
+    signature TEXT,
+    deadline INTEGER,
+    relay_tx TEXT,
+    relay_error TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (bounty_id, kind)
+  );
+  `,
 ];
 
 function open() {

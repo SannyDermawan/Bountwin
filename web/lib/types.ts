@@ -1,6 +1,8 @@
 import type { ShareStatus, TxKind } from "./chain";
 
 export type Role = "maintainer" | "developer" | "reviewer";
+/** Demo personas: the three roles plus an AI reviewer agent with its own GitHub identity and wallet. */
+export type Persona = Role | "agent";
 export type Tone = "neutral" | "mint" | "amber" | "red" | "blue";
 
 export type Phase = "draft" | "ready" | "active" | "settled" | "expired" | "closed" | "cancelled";
@@ -16,6 +18,27 @@ export type ShareView = {
   payoutTx: string | null;
   pendingTx: string | null;
   work: { label: string; tone: Tone; detail?: string };
+  isAgent: boolean;
+};
+
+export type ProofView = {
+  kind: "repro" | "fix";
+  status: "verified" | "rejected";
+  prNumber: number;
+  prUrl: string;
+  commitSha: string;
+  testFileHash: string;
+  message: string | null;
+  runUrl: string | null;
+  runner: string | null;
+  passed: number;
+  failed: string[];
+  evidenceHash: string;
+  signature: string | null;
+  deadline: number | null;
+  relayTx: string | null;
+  relayError: string | null;
+  at: number;
 };
 
 export type ReviewView = {
@@ -57,6 +80,7 @@ export type FundArgs = {
   reviewerBps: number;
   expiresAt: number;
   version: number;
+  attestor: `0x${string}`;
 };
 
 export type BountyView = {
@@ -89,6 +113,10 @@ export type BountyView = {
   viewer: { roles: Role[]; login: string | null; wallet: string | null };
   sync: { githubAt: number | null; githubError: string | null; chainOk: boolean; chainError: string | null; at: number };
   createdAt: number;
+  payoutMode: "manual" | "proof";
+  proofSpec: { testPath: string; testName: string; expectedFailure: string; attestor: string } | null;
+  proofs: ProofView[];
+  attestor: { address: string | null; isBountwin: boolean };
 };
 
 export type BountySummary = {
@@ -104,4 +132,5 @@ export type BountySummary = {
   expiresAt: number;
   roles: Role[];
   needs: ("review" | "revision" | "approval")[];
+  payoutMode: "manual" | "proof";
 };

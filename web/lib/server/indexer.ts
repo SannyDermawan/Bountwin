@@ -101,6 +101,7 @@ export type OnchainBounty = {
   developerAmount: bigint;
   reviewerAmount: bigint;
   termsHash: Hex;
+  attestor: string | null;
 };
 
 /** Read the contract directly: the escrow, not the database, decides balances. */
@@ -119,6 +120,7 @@ export async function readOnchain(fundingId: Hex): Promise<OnchainBounty | null>
     developerAmount: b.developerAmount,
     reviewerAmount: b.reviewerAmount,
     termsHash: b.termsHash,
+    attestor: b.attestor === "0x0000000000000000000000000000000000000000" ? null : b.attestor,
   };
 }
 

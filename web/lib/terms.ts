@@ -34,7 +34,16 @@ export type TermsInput = {
   reviewerBps: number;
   expiresAt: number;
   version: number;
+  /** Pay on CI proof: the agreed test, the failure that proves the bug, and who may attest. */
+  proof?: { testPath: string; testName: string; expectedFailure: string; attestor: string } | null;
 };
 
-export const termsHash = (t: TermsInput) =>
-  hashJson({ ...t, developerAddress: t.developerAddress.toLowerCase(), reviewerAddress: t.reviewerAddress.toLowerCase(), escrow: t.escrow.toLowerCase(), v: "bountwin-terms-1" });
+export const termsHash = ({ proof, ...t }: TermsInput) =>
+  hashJson({
+    ...t,
+    developerAddress: t.developerAddress.toLowerCase(),
+    reviewerAddress: t.reviewerAddress.toLowerCase(),
+    escrow: t.escrow.toLowerCase(),
+    // Manual-approval terms keep the v1 shape so existing hashes stay valid.
+    ...(proof ? { proof: { ...proof, attestor: proof.attestor.toLowerCase() }, v: "bountwin-terms-2" } : { v: "bountwin-terms-1" }),
+  });

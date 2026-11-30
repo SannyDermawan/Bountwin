@@ -1,6 +1,8 @@
 "use client";
 import {
   BaseError,
+  domainSeparator,
+  parseSignature,
   ContractFunctionRevertedError,
   UserRejectedRequestError,
   createPublicClient,
@@ -11,8 +13,8 @@ import {
   type WalletClient,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { addChainParams, chain, viemChain } from "../chain";
-import type { Role } from "../types";
+import { addChainParams, chain, erc20Abi, viemChain } from "../chain";
+import type { Persona } from "../types";
 
 type Eip1193 = {
   request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
@@ -26,10 +28,11 @@ export const getInjected = (): Eip1193 | null =>
 export const publicClient = createPublicClient({ chain: viemChain, transport: http(chain.rpc) });
 
 // Well-known Anvil test keys (accounts 1-3) for the local chain.
-const ANVIL_KEYS: Record<Role, `0x${string}`> = {
+const ANVIL_KEYS: Record<Persona, `0x${string}`> = {
   maintainer: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
   developer: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
   reviewer: "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
+  agent: "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a",
 };
 // Testnet rehearsal: run the same three-persona flow against Aevum with throwaway testnet keys.
 // These are inlined into the browser bundle, so they are only ever set for a localhost run, never on a hosted deploy.
@@ -37,15 +40,16 @@ const REHEARSAL_KEYS = {
   maintainer: process.env.NEXT_PUBLIC_DEMO_KEY_MAINTAINER,
   developer: process.env.NEXT_PUBLIC_DEMO_KEY_DEVELOPER,
   reviewer: process.env.NEXT_PUBLIC_DEMO_KEY_REVIEWER,
-} as Record<Role, `0x${string}` | undefined>;
-const rehearsal = Object.values(REHEARSAL_KEYS).every(Boolean);
-const DEMO_KEYS = (rehearsal ? REHEARSAL_KEYS : ANVIL_KEYS) as Record<Role, `0x${string}`>;
+  agent: process.env.NEXT_PUBLIC_DEMO_KEY_AGENT,
+} as Record<Persona, `0x${string}` | undefined>;
+const rehearsal = !!(REHEARSAL_KEYS.maintainer && REHEARSAL_KEYS.developer && REHEARSAL_KEYS.reviewer);
+const DEMO_KEYS = (rehearsal ? REHEARSAL_KEYS : ANVIL_KEYS) as Record<Persona, `0x${string}`>;
 export const demoWalletsEnabled = process.env.NEXT_PUBLIC_DEMO_WALLETS === "1" && (chain.key === "local" || rehearsal);
-export const demoAddress = (r: Role) => privateKeyToAccount(DEMO_KEYS[r]).address;
+export const demoAddress = (r: Persona) => privateKeyToAccount(DEMO_KEYS[r]).address;
 
 export type Wallet = { kind: "injected" | "demo"; address: Address; client: WalletClient };
 
-export function demoWallet(role: Role): Wallet {
+export function demoWallet(role: Persona): Wallet {
   if (!demoWalletsEnabled) throw new Error("Demo wallets are only available on the local chain or a localhost testnet rehearsal");
   const account = privateKeyToAccount(DEMO_KEYS[role]);
   return { kind: "demo", address: account.address, client: createWalletClient({ account, chain: viemChain, transport: http(chain.rpc) }) };
@@ -115,4 +119,45 @@ export function friendly(e: unknown): WalletError {
     return new WalletError(e.shortMessage || "The transaction failed.", "other");
   }
   return new WalletError(e instanceof Error ? e.message : "Wallet request failed", "other");
+}
+
+/**
+ * EIP-2612 permit for the payout token, so funding is one signature plus one transaction.
+ * The token's EIP-712 version is detected by matching its DOMAIN_SEPARATOR (tUSD8 uses "2").
+ * Throws WalletError("permit-unsupported") when the token has no permit; callers fall back to approve.
+ */
+export async function signPermit(w: Wallet, spender: Address, value: bigint) {
+  const token = chain.token.address;
+  const read = <T>(functionName: "name" | "nonces" | "DOMAIN_SEPARATOR", args: readonly unknown[] = []) =>
+    publicClient.readContract({ address: token, abi: erc20Abi, functionName, args } as never) as Promise<T>;
+  let name: string, nonce: bigint, sep: string;
+  try {
+    [name, nonce, sep] = await Promise.all([read<string>("name"), read<bigint>("nonces", [w.address]), read<string>("DOMAIN_SEPARATOR")]);
+  } catch {
+    throw new WalletError("permit-unsupported", "other");
+  }
+  const version = ["2", "1"].find((v) => domainSeparator({ domain: { name, version: v, chainId: chain.id, verifyingContract: token } }) === sep);
+  if (!version) throw new WalletError("permit-unsupported", "other");
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+  const signature = await w.client
+    .signTypedData({
+      account: w.client.account ?? w.address,
+      domain: { name, version, chainId: chain.id, verifyingContract: token },
+      types: {
+        Permit: [
+          { name: "owner", type: "address" },
+          { name: "spender", type: "address" },
+          { name: "value", type: "uint256" },
+          { name: "nonce", type: "uint256" },
+          { name: "deadline", type: "uint256" },
+        ],
+      },
+      primaryType: "Permit",
+      message: { owner: w.address, spender, value, nonce, deadline },
+    })
+    .catch((e) => {
+      throw friendly(e);
+    });
+  const { r, s, v, yParity } = parseSignature(signature);
+  return { deadline, r, s, v: Number(v ?? BigInt(yParity + 27)) };
 }
