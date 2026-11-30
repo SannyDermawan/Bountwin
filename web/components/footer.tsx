@@ -132,9 +132,6 @@ export function Footer() {
             ))}
           </nav>
         </div>
-        <p className="mt-14 max-w-2xl text-xs leading-relaxed text-white/35">
-          The escrow cannot read GitHub. Bountwin verifies pull requests and reviews on the server, and the maintainer approves every payout from their own wallet. Unpaid shares return only to the funder after expiry.
-        </p>
       </div>
     </footer>
   );

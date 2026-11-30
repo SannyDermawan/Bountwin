@@ -221,20 +221,6 @@ p { text-wrap: pretty; }
     overflow: hidden;
   }
 
-  /* Keycap */
-  .rc-key {
-    position: relative; display: grid; place-items: center; border-radius: 11px; color: var(--color-text);
-    background: radial-gradient(75% 75% at 50% 91.9%, #121212 0%, #0d0d0d 100%);
-    box-shadow: 0 1.5px 0.5px 2.5px rgb(0 0 0 / 0.4), 0 0 0.5px 1px #000, inset 0 2px 1px 1px rgb(0 0 0 / 0.25), inset 0 1px 1px 1px rgb(255 255 255 / 0.2);
-    opacity: 0.2;
-    transition: opacity 0.4s var(--ease-out-quint), box-shadow 0.2s var(--ease-out-quint), transform 0.2s var(--ease-out-quint);
-  }
-  .rc-key[data-lit="true"] { opacity: 1; }
-  .rc-key[data-pressed="true"] {
-    transform: translateY(1.5px);
-    box-shadow: 0 0.5px 0.5px 1px rgb(0 0 0 / 0.4), 0 0 0.5px 1px #000, inset 0 2px 1px 1px rgb(0 0 0 / 0.25), inset 0 1px 1px 1px rgb(255 255 255 / 0.2), inset 0 0 18px rgb(131 233 188 / 0.18);
-  }
-
   /* Tinted feature card */
   .rc-card {
     border-radius: 20px; position: relative; overflow: hidden;
