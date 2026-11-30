@@ -118,7 +118,7 @@ export function Avatar({ login, size = 28 }: { login: string; size?: number }) {
 
 export function Field({ label, hint, error, children, id }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode; id: string }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <label htmlFor={id} className="text-[0.8125rem] font-medium text-text">
         {label}
       </label>

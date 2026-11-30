@@ -28,7 +28,7 @@ function Popover({ trigger, children, label }: { trigger: (open: boolean) => Rea
   }, [open]);
   return (
     <div className="relative" ref={ref}>
-      <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-label={label} onClick={() => setOpen((o) => !o)} className="btn btn-secondary btn-sm gap-2 px-2.5">
+      <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-label={label} onClick={() => setOpen((o) => !o)} className="btn btn-sm hdr-btn gap-2 px-2.5">
         {trigger(open)}
       </button>
       {open && (
@@ -51,7 +51,7 @@ function Account() {
   if (!me) return <span className="skeleton h-8 w-28" />;
   if (!me.user && me.mode === "live")
     return (
-      <a href="/api/auth/github/login" className="btn btn-secondary btn-sm" aria-label="Sign in with GitHub">
+      <a href="/api/auth/github/login" className="btn btn-sm hdr-btn" aria-label="Sign in with GitHub">
         <Github size={14} aria-hidden /> <span className="hidden sm:inline">Sign in with GitHub</span>
       </a>
     );
@@ -115,7 +115,7 @@ function WalletButton() {
   const bound = !!(wallet && me?.user?.wallet && me.user.wallet.toLowerCase() === wallet.address.toLowerCase());
   if (!wallet)
     return (
-      <button className="btn btn-secondary btn-sm px-2.5" aria-label="Connect wallet" onClick={() => connect()} disabled={busy === "connect"}>
+      <button className="btn btn-sm hdr-btn px-2.5" aria-label="Connect wallet" onClick={() => connect()} disabled={busy === "connect"}>
         <WalletIcon size={14} aria-hidden /> <span className="hidden sm:inline">{busy === "connect" ? "Connecting…" : "Connect wallet"}</span>
       </button>
     );
@@ -193,15 +193,16 @@ export function AppHeader() {
   const { error, setError } = useApp();
   return (
     <header className="app-header-in sticky top-0 z-40 border-b border-line bg-[rgb(7_8_10/0.82)] backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-1.5 px-4 sm:gap-4 sm:px-6">
-        <Link href="/" aria-label="Bountwin home" className="rounded-md py-1">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+        <Link href="/" aria-label="Bountwin home" className="flex h-9 items-center rounded-md pr-1">
           <Logo />
         </Link>
-        <nav aria-label="Workspace" className="ml-2 hidden items-center gap-1 sm:flex">
+        <span aria-hidden className="mx-3 hidden h-5 w-px bg-white/[0.1] sm:block" />
+        <nav aria-label="Workspace" className="hidden items-center gap-0.5 sm:flex">
           {TABS.map((t) => {
             const on = path === t.href;
             return (
-              <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={cx("relative rounded-md px-3 py-1.5 text-sm transition-colors", on ? "text-text" : "text-muted hover:text-text")}>
+              <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={cx("relative inline-flex h-8 items-center rounded-md px-3 text-sm transition-colors", on ? "text-text" : "text-muted hover:text-text")}>
                 {on && <motion.span layoutId="tab-bg" className="absolute inset-0 rounded-md bg-[rgb(243_245_247/0.07)]" transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }} />}
                 <span className="relative">{t.label}</span>
               </Link>
@@ -209,7 +210,7 @@ export function AppHeader() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Link href="/app/bounties/new" className="btn btn-primary btn-sm px-2.5 sm:px-3" aria-label="Create bounty">
+          <Link href="/app/bounties/new" className="btn btn-light btn-sm px-2.5 sm:px-3" aria-label="Create bounty">
             <Plus size={15} aria-hidden /> <span className="hidden sm:inline">Create bounty</span>
           </Link>
           <WalletButton />

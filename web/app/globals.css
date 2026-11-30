@@ -284,3 +284,16 @@ p { text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) {
   .app-header-in, .app-enter > *, .app-enter > :only-child > * { animation: none; }
 }
+
+/* App header controls: one quiet surface, hairline ring, same height as the primary button */
+.hdr-btn { background: rgb(243 245 247 / 0.04); color: var(--color-text); box-shadow: inset 0 0 0 1px rgb(243 245 247 / 0.09); }
+.hdr-btn:hover:not(:disabled) { background: rgb(243 245 247 / 0.08); }
+.hdr-btn[aria-expanded="true"] { background: rgb(243 245 247 / 0.08); box-shadow: inset 0 0 0 1px rgb(243 245 247 / 0.16); }
+
+/* Selects match text fields: same height and padding, one chevron */
+select.field {
+  appearance: none; padding-right: 2.25rem; line-height: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239aa0a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.75rem center;
+}
+select.field option { background: #101114; color: var(--color-text); }
