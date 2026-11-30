@@ -32,7 +32,7 @@ export function SiteNav() {
             : "h-[68px] max-w-[1200px] border-transparent bg-transparent pl-2 pr-1 backdrop-blur-0",
         )}
       >
-        <Link href="/" className="rounded-md py-1" aria-label="Bountwin home">
+        <Link href="/" className="flex h-10 items-center rounded-md" aria-label="Bountwin home">
           <Logo className="text-[1.0625rem]" />
         </Link>
         <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-0.5 lg:flex">

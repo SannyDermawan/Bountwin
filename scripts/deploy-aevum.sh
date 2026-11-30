@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Deploy BountwinEscrow to QDay Aevum testnet (chain 44005) against the official tUSD8.
+# Usage: DEPLOYER_KEY=0x... ./scripts/deploy-aevum.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RPC=https://rpc-test.qday.info
+TOKEN=0x456569838f1d43009A91ebA4263147Afd7233483
+: "${DEPLOYER_KEY:?Set DEPLOYER_KEY to a wallet funded with tQDAY from https://faucet.qday.info}"
+
+# Pre-flight checks from the PRD: chain id, token bytecode, decimals, gas balance.
+[ "$(cast chain-id --rpc-url $RPC)" = "44005" ] || { echo "RPC is not chain 44005"; exit 1; }
+[ "$(cast code $TOKEN --rpc-url $RPC | wc -c)" -gt 10 ] || { echo "tUSD8 has no bytecode"; exit 1; }
+[ "$(cast call $TOKEN 'decimals()(uint8)' --rpc-url $RPC)" = "6" ] || { echo "tUSD8 decimals != 6"; exit 1; }
+ME=$(cast wallet address --private-key "$DEPLOYER_KEY")
+BAL=$(cast balance "$ME" --rpc-url $RPC)
+[ "$BAL" != "0" ] || { echo "$ME has no tQDAY for gas. Claim from https://faucet.qday.info"; exit 1; }
+echo "Deployer $ME · gas balance $BAL wei"
+
+OUT=$(cd "$ROOT/contracts" && TOKEN_ADDRESS=$TOKEN forge script script/Deploy.s.sol --rpc-url $RPC --broadcast --private-key "$DEPLOYER_KEY" --legacy 2>&1) || { echo "$OUT"; exit 1; }
+ESCROW=$(echo "$OUT" | awk '/ escrow /{print $2}')
+START=$(echo "$OUT" | awk '/ startBlock /{print $2}')
+[ -n "$ESCROW" ] || { echo "$OUT"; exit 1; }
+
+mkdir -p "$ROOT/deployments"
+cat >"$ROOT/deployments/aevum.json" <<JSON
+{
+  "chainId": 44005,
+  "rpc": "$RPC",
+  "explorer": "https://explorer-test.qday.info",
+  "token": "$TOKEN",
+  "escrow": "$ESCROW",
+  "startBlock": $START,
+  "deployer": "$ME",
+  "abi": "contracts/out/BountwinEscrow.sol/BountwinEscrow.json"
+}
+JSON
+echo
+echo "Escrow:      $ESCROW"
+echo "Explorer:    https://explorer-test.qday.info/address/$ESCROW"
+echo "Start block: $START"
+echo
+echo "Set in the web environment:"
+echo "  NEXT_PUBLIC_CHAIN=aevum"
+echo "  NEXT_PUBLIC_ESCROW_ADDRESS=$ESCROW"
+echo "  NEXT_PUBLIC_ESCROW_START_BLOCK=$START"
