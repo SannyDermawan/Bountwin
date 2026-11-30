@@ -51,8 +51,8 @@ function Account() {
   if (!me) return <span className="skeleton h-8 w-28" />;
   if (!me.user && me.mode === "live")
     return (
-      <a href="/api/auth/github/login" className="btn btn-secondary btn-sm">
-        <Github size={14} aria-hidden /> Sign in with GitHub
+      <a href="/api/auth/github/login" className="btn btn-secondary btn-sm" aria-label="Sign in with GitHub">
+        <Github size={14} aria-hidden /> <span className="hidden sm:inline">Sign in with GitHub</span>
       </a>
     );
   return (
@@ -67,7 +67,7 @@ function Account() {
           </>
         ) : (
           <>
-            <Github size={14} aria-hidden /> {busy === "signin" ? "Signing in…" : "Sign in"}
+            <Github size={14} aria-hidden /> <span className="hidden sm:inline">{busy === "signin" ? "Signing in…" : "Sign in"}</span>
           </>
         )
       }
@@ -115,8 +115,8 @@ function WalletButton() {
   const bound = !!(wallet && me?.user?.wallet && me.user.wallet.toLowerCase() === wallet.address.toLowerCase());
   if (!wallet)
     return (
-      <button className="btn btn-secondary btn-sm" onClick={() => connect()} disabled={busy === "connect"}>
-        <WalletIcon size={14} aria-hidden /> {busy === "connect" ? "Connecting…" : "Connect wallet"}
+      <button className="btn btn-secondary btn-sm px-2.5" aria-label="Connect wallet" onClick={() => connect()} disabled={busy === "connect"}>
+        <WalletIcon size={14} aria-hidden /> <span className="hidden sm:inline">{busy === "connect" ? "Connecting…" : "Connect wallet"}</span>
       </button>
     );
   const lowGas = balances && balances.native === 0n;
@@ -127,7 +127,7 @@ function WalletButton() {
       trigger={() => (
         <>
           <span aria-hidden className={cx("size-2 rounded-full", wrongChain ? "bg-amber" : "bg-mint")} />
-          <span className="font-mono text-[0.8125rem]">{shortHex(wallet.address, 6, 4)}</span>
+          <span className="font-mono text-[0.8125rem]">{shortHex(wallet.address, 4, 3)}</span>
           {wrongChain && <span className="sr-only">Wrong network</span>}
         </>
       )}
@@ -193,7 +193,7 @@ export function AppHeader() {
   const { error, setError } = useApp();
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-[rgb(7_8_10/0.82)] backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-1.5 px-4 sm:gap-4 sm:px-6">
         <Link href="/" aria-label="Bountwin home" className="rounded-md py-1">
           <Logo />
         </Link>

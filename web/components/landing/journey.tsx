@@ -235,13 +235,13 @@ function AppBar({ who, wallet, chainOk = true }: { who: string | null; wallet?: 
       <span className="ml-auto flex items-center gap-2">
         <AnimatePresence mode="popLayout">
           {wallet && (
-            <motion.span key={wallet} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-white/[0.06] px-2 font-mono text-[0.7rem] text-white/80">
+            <motion.span key={wallet} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="hidden h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-white/[0.06] px-2 font-mono text-[0.7rem] text-white/80 sm:inline-flex">
               <span className={cx("size-1.5 rounded-full", chainOk ? "bg-mint" : "bg-amber")} />
               {wallet}
             </motion.span>
           )}
           {who && (
-            <motion.span key={who} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={{ duration: 0.3, ease: EASE }} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-white/[0.06] pl-1 pr-2 text-[0.72rem] text-white/80">
+            <motion.span key={who} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={{ duration: 0.3, ease: EASE }} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-white/[0.06] pl-1 pr-2 text-[0.72rem] text-white/80">
               <Avatar login={who} size={18} />@{who}
             </motion.span>
           )}
@@ -653,7 +653,7 @@ function Stage({ i, playing }: { i: number; playing: boolean }) {
           <i className="size-2.5 rounded-full bg-white/15" />
           <i className="size-2.5 rounded-full bg-white/15" />
           <i className="size-2.5 rounded-full bg-white/15" />
-          <span className="mx-auto rounded-md bg-white/[0.05] px-3 py-1 font-mono text-[0.7rem] text-white/50">bountwin · {C.url}</span>
+          <span className="mx-auto truncate rounded-md bg-white/[0.05] px-3 py-1 font-mono text-[0.7rem] text-white/50">bountwin · {C.url}</span>
         </div>
         <div ref={stage} className="relative min-h-[460px]">
           <AnimatePresence mode="wait" initial={false}>
@@ -715,7 +715,7 @@ export function Journey() {
           </div>
         </div>
 
-        <div className="mx-auto mt-8 grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] lg:gap-14">
+        <div className="mx-auto mt-8 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] lg:gap-14">
           <div>
             {CHAPTERS.map((c, i) => (
               <div key={c.tab} ref={(el) => void (blocks.current[i] = el)} data-i={i} className="flex min-h-[78vh] flex-col justify-center py-10 lg:min-h-[640px]">
