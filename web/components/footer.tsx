@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { chain, explorerAddress, shortHex } from "@/lib/chain";
-import { CopyButton, Logo } from "./ui";
+import { CopyButton, Github, Logo } from "./ui";
 
 const repoUrl = process.env.NEXT_PUBLIC_REPO_URL;
 type L = { label: string; href: string | null; ext?: boolean };
@@ -131,6 +131,31 @@ export function Footer() {
               </div>
             ))}
           </nav>
+        </div>
+
+        {/* bottom bar: source on the left, network on the right */}
+        <div className="mt-14 flex flex-wrap items-center justify-between gap-6 border-t border-white/[0.08] pt-6">
+          {repoUrl ? (
+            <a
+              href={repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Bountwin on GitHub"
+              className="group inline-flex items-center gap-2.5 rounded-full border border-white/[0.1] py-1.5 pl-1.5 pr-3.5 text-[0.8125rem] text-white/70 transition-colors duration-200 hover:border-white/20 hover:text-white"
+            >
+              <span className="grid size-7 place-items-center rounded-full bg-white text-[#0b0c0e]">
+                <Github size={15} aria-hidden />
+              </span>
+              SannyDermawan/Bountwin
+            </a>
+          ) : (
+            <span />
+          )}
+          <a href="https://qday.io/" target="_blank" rel="noreferrer" aria-label="Built on QDay" className="group inline-flex items-center gap-3 text-xs text-white/45 transition-colors hover:text-white/70">
+            Built on
+            {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG */}
+            <img src="/brand/qday.svg" alt="QDay" width={78} height={23} className="h-[22px] w-auto opacity-80 transition-opacity group-hover:opacity-100" />
+          </a>
         </div>
       </div>
     </footer>
