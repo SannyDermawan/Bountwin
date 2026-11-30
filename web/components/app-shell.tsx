@@ -3,13 +3,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ChevronDown, Github, LogOut, Plus, RefreshCw, Wallet as WalletIcon, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronDown, LogOut, Plus, RefreshCw, Wallet as WalletIcon, ShieldCheck, TriangleAlert } from "lucide-react";
 import { chain, shortHex } from "@/lib/chain";
 import { demoWalletsEnabled } from "@/lib/client/wallet";
 import { formatAmount } from "@/lib/money";
 import type { Role } from "@/lib/types";
 import { useApp, type WalletIssue } from "./providers";
-import { Avatar, Callout, Logo, cx } from "./ui";
+import { Avatar, Callout, Github, Logo, cx } from "./ui";
 
 function Popover({ trigger, children, label }: { trigger: (open: boolean) => ReactNode; children: (close: () => void) => ReactNode; label: string }) {
   const [open, setOpen] = useState(false);

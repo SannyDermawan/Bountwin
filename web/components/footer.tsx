@@ -28,11 +28,17 @@ export function Footer() {
             <Logo className="text-base" />
             <p className="max-w-xs text-sm text-muted">One GitHub issue, two payouts. A review unlocks the reviewer share; a merged fix unlocks the developer share.</p>
             <p className="text-sm text-text">
-              Built on{" "}
-              <a href="https://qday.io/" target="_blank" rel="noreferrer" className="underline decoration-line-strong hover:text-mint">
-                QDay
-              </a>{" "}
-              {chain.label} · Chain {chain.id}
+              {chain.key === "aevum" ? (
+                <>
+                  Built on{" "}
+                  <a href="https://qday.io/" target="_blank" rel="noreferrer" className="underline decoration-line-strong hover:text-mint">
+                    QDay
+                  </a>{" "}
+                  Aevum Testnet · Chain {chain.id}
+                </>
+              ) : (
+                <>Local demo chain · Chain {chain.id}. Deploys to QDay Aevum Testnet · Chain 44005.</>
+              )}
             </p>
           </div>
 
