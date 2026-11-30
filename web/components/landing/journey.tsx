@@ -335,7 +335,7 @@ function Explore({ s, reg }: { s: S; reg: Reg }) {
   const needsVerify = app.user && app.wallet && !app.wrongNet;
   return (
     <div className="mx-auto max-w-[1040px] px-6 pt-8">
-      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-text">Explore</h1>
+      <p className="text-2xl font-semibold tracking-[-0.02em] text-text">Explore</p>
       <p className="mt-1 text-sm text-muted">Every bounty, who gets paid for what, and how much is still locked. Read-only for visitors.</p>
       <AnimatePresence initial={false}>
         {needsVerify && (
@@ -408,7 +408,7 @@ function Create({ s, reg }: { s: S; reg: Reg }) {
   const f = app.filled;
   return (
     <div className="mx-auto max-w-[1040px] px-6 pt-8">
-      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-text">Create bounty</h1>
+      <p className="text-2xl font-semibold tracking-[-0.02em] text-text">Create bounty</p>
       <p className="mt-1 text-sm text-muted">One issue, three people, two independent payouts. Nothing is charged until you fund.</p>
       <div className="mt-6 grid grid-cols-[180px_minmax(0,1fr)] gap-6">
         <ol className="grid content-start gap-1 text-sm">
@@ -543,7 +543,7 @@ function Detail({ s, reg }: { s: S; reg: Reg }) {
     <div className="relative mx-auto max-w-[1040px] px-6 pt-6">
       <p className="text-xs text-faint">Explore / bountwin-labs/ledger-kit #42</p>
       <div className="mt-2 flex items-center gap-3">
-        <h1 className="flex-1 text-2xl font-semibold tracking-[-0.02em] text-text">CSV export rounds JPY totals</h1>
+        <p className="flex-1 text-2xl font-semibold tracking-[-0.02em] text-text">CSV export rounds JPY totals</p>
         <AnimatePresence mode="wait" initial={false}>
           <motion.span key={phase[0]} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}>
             <Pill tone={phase[1]}>{phase[0]}</Pill>
@@ -659,7 +659,7 @@ function Scaled({ children }: { children: ReactNode }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={ref} className="relative overflow-hidden" style={{ height: H * box.k }}>
+    <div ref={ref} aria-hidden className="relative overflow-hidden" style={{ height: H * box.k }}>
       <div className="absolute left-0 top-0 origin-top-left overflow-hidden bg-bg" style={{ width: box.w, height: H, transform: `scale(${box.k})` }}>
         {children}
       </div>
