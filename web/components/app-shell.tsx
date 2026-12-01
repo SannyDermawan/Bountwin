@@ -62,7 +62,7 @@ function Account() {
       trigger={() =>
         me.user ? (
           <>
-            <Avatar login={me.user.login} size={20} />
+            <Avatar login={me.user.login} src={me.user.avatarUrl?.startsWith("https://") ? me.user.avatarUrl : null} size={20} />
             <span className="hidden max-w-[9rem] truncate sm:inline">{me.user.login}</span>
             <ChevronDown size={13} aria-hidden className="text-faint" />
           </>

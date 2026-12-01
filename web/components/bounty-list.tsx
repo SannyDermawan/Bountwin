@@ -40,9 +40,10 @@ function useBounties() {
 }
 
 function Row({ b }: { b: BountySummary }) {
+  const { me } = useApp();
   const share = (s: BountySummary["developer"], role: string) => (
     <div className="flex min-w-0 items-center gap-2.5">
-      <Avatar login={s.login} size={22} />
+      <Avatar login={s.login} size={22} github={me?.mode === "live"} />
       <div className="min-w-0">
         <p className="truncate text-[0.8125rem] text-text">
           <Amount units={s.amount} /> <span className="text-faint">· {role}</span>

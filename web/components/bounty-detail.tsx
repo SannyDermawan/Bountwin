@@ -305,11 +305,12 @@ function SyncLine({ v, syncing, error, onRetry }: { v: BountyView; syncing: bool
 }
 
 function ShareCard({ v, s }: { v: BountyView; s: ShareView }) {
+  const { me } = useApp();
   const pct = s.role === "reviewer" ? v.reviewerBps / 100 : (10000 - v.reviewerBps) / 100;
   return (
     <article className="card grid gap-4 p-5" aria-label={`${s.role} share`}>
       <div className="flex items-start gap-3">
-        <Avatar login={s.login} size={36} />
+        <Avatar login={s.login} size={36} github={me?.mode === "live"} />
         <div className="min-w-0 flex-1">
           <p className="text-xs capitalize text-faint">{s.role}</p>
           <p className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-text">

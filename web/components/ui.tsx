@@ -104,7 +104,25 @@ export function Hash({ value, kind = "tx", copy = true, className }: { value: st
 }
 
 const avatarHue = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-export function Avatar({ login, size = 28 }: { login: string; size?: number }) {
+/** GitHub photo when there is one (`src`, or `github` to load it by login); the colored initial otherwise or if it fails. */
+export function Avatar({ login, size = 28, src, github }: { login: string; size?: number; src?: string | null; github?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const url = src || (github ? `https://github.com/${encodeURIComponent(login)}.png?size=${size * 2}` : null);
+  if (url && !failed)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- remote GitHub avatar, no optimisation needed
+      <img
+        src={url}
+        alt=""
+        aria-hidden
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="shrink-0 rounded-full bg-raised object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
   return (
     <span
       aria-hidden
