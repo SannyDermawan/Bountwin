@@ -4,6 +4,8 @@
   <p><strong>One GitHub issue. Two payouts.</strong></p>
   <p>Fund an issue once in a tUSD8 escrow on QDay Aevum. An accepted review pays the reviewer, a merged fix pays the developer, and each share unlocks on its own.</p>
   <p>
+    <a href="https://bountwin.vercel.app"><strong>Live app</strong></a>
+    &nbsp;|&nbsp;
     <a href="https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716"><strong>Escrow on Aevum</strong></a>
     &nbsp;|&nbsp;
     <a href="#on-chain-proof"><strong>On-chain proof</strong></a>
