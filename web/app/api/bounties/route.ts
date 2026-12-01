@@ -5,7 +5,7 @@ import { getUser, requireUser } from "@/lib/server/session";
 
 export const GET = handle(async () => {
   await indexEscrow();
-  return { bounties: listBounties(await getUser(), await chainNow()) };
+  return { bounties: await listBounties(await getUser(), await chainNow()) };
 });
 
 export const POST = handle(async (req: Request) => {

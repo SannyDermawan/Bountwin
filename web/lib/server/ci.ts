@@ -106,7 +106,7 @@ async function runSandbox(files: Record<string, string>, testPath: string, testN
  */
 export async function ciReport(repo: string, sha: string, testPath: string, testName: string, token?: string | null): Promise<CiReport | null> {
   if (githubMode() === "fixture") {
-    const files = filesAt(sha);
+    const files = await filesAt(sha);
     if (!files) return null;
     return runSandbox(files, testPath, testName, sha);
   }

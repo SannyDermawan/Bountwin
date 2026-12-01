@@ -11,7 +11,7 @@ flowchart LR
   end
   UI -- REST, HttpOnly session --> API[Next.js route handlers]
   API -- OAuth + REST sync --> GH[(GitHub)]
-  API -- SQLite + migrations --> DB[(bountwin.db)]
+  API -- libSQL + migrations --> DB[(Turso / SQLite file)]
   API -- readContract, getLogs, receipts --> RPC[(QDay Aevum RPC)]
   W -- fund / release / refund --> ESC[BountwinEscrow]
   ESC -- SafeERC20 --> TOK[tUSD8]
@@ -125,7 +125,7 @@ The rehearsal inlines those testnet keys into the browser bundle, so it is for l
 
 ## Environment variables
 
-See [`web/.env.example`](../web/.env.example). Public (`NEXT_PUBLIC_*`): `CHAIN`, `RPC_URL`, `ESCROW_ADDRESS`, `ESCROW_START_BLOCK`, `TOKEN_ADDRESS` (local only), `DEMO_WALLETS` (local only), `REPO_URL`. Server only: `GITHUB_MODE`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `DATA_DIR`, `ATTESTOR_KEY`, `RELAYER_KEY`, `AGENT_LOGINS`. Secrets and access tokens never reach the browser.
+See [`web/.env.example`](../web/.env.example). Public (`NEXT_PUBLIC_*`): `CHAIN`, `RPC_URL`, `ESCROW_ADDRESS`, `ESCROW_START_BLOCK`, `TOKEN_ADDRESS` (local only), `DEMO_WALLETS` (local only), `REPO_URL`. Server only: `GITHUB_MODE`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `DATA_DIR`, `ATTESTOR_KEY`, `RELAYER_KEY`, `AGENT_LOGINS`. Secrets and access tokens never reach the browser.
 
 ## API
 
@@ -149,5 +149,5 @@ POST   /api/wallet/challenge | /api/wallet/verify
 POST   /api/auth/token                   { token }        agents sign in with their own GitHub token (live mode)
 ```
 
-Data model (SQLite, `web/lib/server/db.ts`, versioned migrations, unique constraints): `users(github_id)`, `wallet_bindings(user, address, chain)`, `bounties(id, repo_id, issue_no, base_branch, roles, version, terms_hash, total_units, reviewer_bps, expires_at)`, `acceptances(bounty, role, version)`, `pull_requests(repo_id, number, author_id, head_sha, merged_at)`, `reviews(github_review_id, commit_sha, outcome)`, `chain_events(chain, tx_hash, log_index, block_hash)`, `sync_checkpoints`, `txs`, `activity`, `proofs(bounty, kind, pr, commit, test_file_hash, status, evidence_hash, signature, deadline, relay_tx)`; proof-mode columns on `bounties` (`payout_mode, test_path, test_name, expected_failure, attestor_address`).
+Data model (libSQL through `@libsql/client`: Turso when hosted, a local SQLite file otherwise; `web/lib/server/db.ts`, versioned migrations, write transactions, unique constraints): `users(github_id)`, `wallet_bindings(user, address, chain)`, `bounties(id, repo_id, issue_no, base_branch, roles, version, terms_hash, total_units, reviewer_bps, expires_at)`, `acceptances(bounty, role, version)`, `pull_requests(repo_id, number, author_id, head_sha, merged_at)`, `reviews(github_review_id, commit_sha, outcome)`, `chain_events(chain, tx_hash, log_index, block_hash)`, `sync_checkpoints`, `txs`, `activity`, `proofs(bounty, kind, pr, commit, test_file_hash, status, evidence_hash, signature, deadline, relay_tx)`; proof-mode columns on `bounties` (`payout_mode, test_path, test_name, expected_failure, attestor_address`).
 

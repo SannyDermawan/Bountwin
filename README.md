@@ -97,7 +97,7 @@ flowchart LR
   end
   UI -- REST, HttpOnly session --> API[Route handlers]
   API -- OAuth + REST checks --> GH[(GitHub)]
-  API -- SQLite, versioned migrations --> DB[(bountwin.db)]
+  API -- libSQL, versioned migrations --> DB[(Turso / SQLite file)]
   API -- readContract, getLogs, receipts --> RPC[(QDay Aevum RPC)]
   W -- fund / release / refund --> ESC[BountwinEscrow]
   ESC -- SafeERC20 --> TOK[tUSD8]
@@ -210,7 +210,8 @@ Copy [`web/.env.example`](web/.env.example). Variables starting with `NEXT_PUBLI
 | `GITHUB_MODE` | `live` (OAuth App) or `fixture` (built-in GitHub with demo personas) |
 | `GITHUB_CLIENT_ID` · `GITHUB_CLIENT_SECRET` | GitHub OAuth App, callback `https://<host>/api/auth/github/callback` |
 | `GITHUB_TOKEN` | Optional, raises the GitHub rate limit for sync |
-| `DATA_DIR` | Directory for the SQLite database |
+| `TURSO_DATABASE_URL` · `TURSO_AUTH_TOKEN` | Hosted database (Turso). Unset locally |
+| `DATA_DIR` | Directory for the local SQLite file when Turso is not set |
 | `NEXT_PUBLIC_TOKEN_ADDRESS` · `NEXT_PUBLIC_DEMO_WALLETS` | Local chain only: mock tUSD8 and the built-in demo wallets |
 
 ## API

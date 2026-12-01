@@ -57,8 +57,8 @@ type ReviewRow = {
 };
 
 export const getRow = (id: string) => one<BountyRow>("SELECT * FROM bounties WHERE id = ? AND chain_id = ?", id, chain.id);
-const mustRow = (id: string) => {
-  const r = getRow(id);
+const mustRow = async (id: string) => {
+  const r = await getRow(id);
   if (!r) throw new HttpError(404, "Bounty not found");
   return r;
 };
@@ -247,7 +247,7 @@ export async function createDraft(u: SessionUser, d: DraftInput) {
   };
   const hash = termsHash(termsOf(row));
   try {
-    run(
+    await run(
       `INSERT INTO bounties (id, funding_id, chain_id, repo_id, repo_full_name, issue_no, issue_title, title, acceptance_criteria, base_branch,
         maintainer_github_id, maintainer_login, developer_github_id, developer_login, developer_address, reviewer_github_id, reviewer_login,
         reviewer_address, total_units, reviewer_bps, expires_at, version, terms_hash, status, funder_address, created_at, updated_at,
@@ -262,18 +262,18 @@ export async function createDraft(u: SessionUser, d: DraftInput) {
     if (String(e).includes("UNIQUE")) throw new HttpError(409, `${v.repo.full_name}#${d.issueNo} already has an open bounty`, "issueNo");
     throw e;
   }
-  logActivity(id, `Draft created (terms v1)`, u.login);
+  await logActivity(id, `Draft created (terms v1)`, u.login);
   return { id };
 }
 
-const hasPendingFund = (id: string) =>
-  !!one("SELECT 1 FROM txs WHERE chain_id = ? AND bounty_id = ? AND kind = 'fund' AND status = 'pending'", chain.id, id);
+const hasPendingFund = async (id: string) =>
+  !!(await one("SELECT 1 FROM txs WHERE chain_id = ? AND bounty_id = ? AND kind = 'fund' AND status = 'pending'", chain.id, id));
 
 export async function updateDraft(u: SessionUser, id: string, d: DraftInput & { version: number }) {
-  const b = mustRow(id);
+  const b = await mustRow(id);
   if (b.maintainer_github_id !== u.github_id) throw new HttpError(403, "Only the maintainer can edit this draft");
   if (b.status !== "draft") throw new HttpError(409, "Terms are locked once the bounty is funded");
-  if (hasPendingFund(id)) throw new HttpError(409, "A funding transaction is pending. Wait for it before editing.");
+  if (await hasPendingFund(id)) throw new HttpError(409, "A funding transaction is pending. Wait for it before editing.");
   if (d.repo !== b.repo_full_name || d.issueNo !== b.issue_no) throw new HttpError(400, "Repository and issue cannot change; cancel and create a new draft", "repo");
   const v = await validateDraft(u, d);
   const next = {
@@ -299,7 +299,7 @@ export async function updateDraft(u: SessionUser, id: string, d: DraftInput & { 
   };
   const hash = termsHash(termsOf(next));
   // Optimistic lock: only succeeds if nobody changed the draft since the editor loaded it.
-  const res = run(
+  const res = await run(
     `UPDATE bounties SET title=?, acceptance_criteria=?, base_branch=?, developer_github_id=?, developer_login=?, developer_address=?,
       reviewer_github_id=?, reviewer_login=?, reviewer_address=?, total_units=?, reviewer_bps=?, expires_at=?, version=?, terms_hash=?,
       funder_address=?, updated_at=?, payout_mode=?, test_path=?, test_name=?, expected_failure=?, attestor_address=?
@@ -309,51 +309,51 @@ export async function updateDraft(u: SessionUser, id: string, d: DraftInput & { 
     hash, u.wallet, now(), next.payout_mode, next.test_path, next.test_name, next.expected_failure, next.attestor_address, id, d.version,
   );
   if (res.changes === 0) throw new HttpError(409, "This draft changed since you opened it. Reload to see the latest terms.");
-  logActivity(id, `Terms updated to v${next.version}; both acceptances reset`, u.login);
+  await logActivity(id, `Terms updated to v${next.version}; both acceptances reset`, u.login);
   return { id, version: next.version };
 }
 
-export function cancelDraft(u: SessionUser, id: string) {
-  const b = mustRow(id);
+export async function cancelDraft(u: SessionUser, id: string) {
+  const b = await mustRow(id);
   if (b.maintainer_github_id !== u.github_id) throw new HttpError(403, "Only the maintainer can cancel this draft");
   if (b.status !== "draft") throw new HttpError(409, "Only drafts can be cancelled. Funded bounties refund after expiry.");
-  if (hasPendingFund(id)) throw new HttpError(409, "A funding transaction is pending");
-  run("UPDATE bounties SET status='cancelled', updated_at=? WHERE id=? AND status='draft'", now(), id);
-  logActivity(id, "Draft cancelled", u.login);
+  if (await hasPendingFund(id)) throw new HttpError(409, "A funding transaction is pending");
+  await run("UPDATE bounties SET status='cancelled', updated_at=? WHERE id=? AND status='draft'", now(), id);
+  await logActivity(id, "Draft cancelled", u.login);
 }
 
-export function acceptTerms(u: SessionUser, id: string, version: number) {
-  const b = mustRow(id);
+export async function acceptTerms(u: SessionUser, id: string, version: number) {
+  const b = await mustRow(id);
   const role = u.github_id === b.developer_github_id ? "developer" : u.github_id === b.reviewer_github_id ? "reviewer" : null;
   if (!role) throw new HttpError(403, "Only the named developer or reviewer can accept these terms");
   if (b.status !== "draft") throw new HttpError(409, "These terms are already locked");
   if (version !== b.version) throw new HttpError(409, `The terms changed to v${b.version}. Read them again before accepting.`);
   const address = role === "developer" ? b.developer_address : b.reviewer_address;
   requireWallet(u, address);
-  run(
+  await run(
     "INSERT OR IGNORE INTO acceptances (bounty_id, role, version, github_id, address, created_at) VALUES (?,?,?,?,?,?)",
     id, role, version, u.github_id, address, now(),
   );
-  logActivity(id, `${role === "developer" ? "Developer" : "Reviewer"} accepted terms v${version}`, u.login);
+  await logActivity(id, `${role === "developer" ? "Developer" : "Reviewer"} accepted terms v${version}`, u.login);
 }
 
-const accepted = (id: string, version: number) =>
-  new Set(all<{ role: string }>("SELECT role FROM acceptances WHERE bounty_id = ? AND version = ?", id, version).map((r) => r.role));
+const accepted = async (id: string, version: number) =>
+  new Set((await all<{ role: string }>("SELECT role FROM acceptances WHERE bounty_id = ? AND version = ?", id, version)).map((r) => r.role));
 
-export function prepareFund(u: SessionUser, id: string, version: number): FundArgs {
-  const b = mustRow(id);
+export async function prepareFund(u: SessionUser, id: string, version: number): Promise<FundArgs> {
+  const b = await mustRow(id);
   if (b.maintainer_github_id !== u.github_id) throw new HttpError(403, "Only the maintainer funds this bounty");
   if (!chain.escrow) throw new HttpError(409, "The escrow contract is not deployed on this network yet");
   if (b.status !== "draft") throw new HttpError(409, "This bounty is already funded");
   if (version !== b.version) throw new HttpError(409, `Terms changed to v${b.version}. Review them again.`);
-  const acc = accepted(id, b.version);
+  const acc = await accepted(id, b.version);
   if (!acc.has("developer") || !acc.has("reviewer")) throw new HttpError(409, "Both contributors must accept the current terms first");
   if (b.expires_at <= now() + 300) throw new HttpError(409, "The expiry is too close. Edit the draft to move it later.", "expiresAt");
   requireWallet(u);
   // Recompute so the preview, DB record and contract call all use one hash.
   const hash = termsHash(termsOf(b));
   if (hash !== b.terms_hash) throw new HttpError(409, "Stored terms hash does not match; reload the draft");
-  run("UPDATE bounties SET funder_address = ? WHERE id = ?", u.wallet, id);
+  await run("UPDATE bounties SET funder_address = ? WHERE id = ?", u.wallet, id);
   return {
     fundingId: b.funding_id as Hex,
     termsHash: b.terms_hash as Hex,
@@ -368,8 +368,8 @@ export function prepareFund(u: SessionUser, id: string, version: number): FundAr
 }
 
 // ------------------------------------------------------------------ evidence
-function savePull(bountyId: string, p: GhPull) {
-  run(
+async function savePull(bountyId: string, p: GhPull) {
+  await run(
     `INSERT INTO pull_requests (bounty_id, repo_id, number, author_id, head_sha, base_ref, state, merged_at, merge_commit_sha, html_url, title, synced_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(bounty_id) DO UPDATE SET repo_id=excluded.repo_id, number=excluded.number, author_id=excluded.author_id, head_sha=excluded.head_sha,
@@ -394,7 +394,7 @@ async function onchainFor(b: BountyRow) {
 }
 
 export async function linkPull(u: SessionUser, id: string, number: number) {
-  const b = mustRow(id);
+  const b = await mustRow(id);
   if (u.github_id !== b.developer_github_id) throw new HttpError(403, "Only the named developer can link a PR");
   if (b.status !== "funded") throw new HttpError(409, "Link the PR once the bounty is funded");
   if (!Number.isInteger(number) || number <= 0) throw new HttpError(400, "Enter the PR number", "pr");
@@ -403,10 +403,10 @@ export async function linkPull(u: SessionUser, id: string, number: number) {
   const p = await getPull(b.repo_full_name, number, u.access_token);
   const bad = checkPull(b, p);
   if (bad) throw new HttpError(400, bad.message, bad.field);
-  const taken = one<{ bounty_id: string }>("SELECT bounty_id FROM pull_requests WHERE repo_id = ? AND number = ? AND bounty_id <> ?", b.repo_id, number, id);
+  const taken = await one<{ bounty_id: string }>("SELECT bounty_id FROM pull_requests WHERE repo_id = ? AND number = ? AND bounty_id <> ?", b.repo_id, number, id);
   if (taken) throw new HttpError(409, `PR #${number} is already linked to another bounty`, "pr");
-  savePull(id, p);
-  logActivity(id, `Linked PR #${number}`, u.login, p.html_url);
+  await savePull(id, p);
+  await logActivity(id, `Linked PR #${number}`, u.login, p.html_url);
 }
 
 export async function attachReview(
@@ -414,14 +414,14 @@ export async function attachReview(
   id: string,
   input: { reviewId: number; testSteps: string; actualResult: string; expectedResult: string },
 ) {
-  const b = mustRow(id);
+  const b = await mustRow(id);
   if (u.github_id !== b.reviewer_github_id) throw new HttpError(403, "Only the named reviewer can attach a review");
   if (b.status !== "funded") throw new HttpError(409, "Attach reviews once the bounty is funded");
   for (const [k, label] of [["testSteps", "test steps"], ["actualResult", "the actual result"], ["expectedResult", "the expected result"]] as const)
     if (!input[k]?.trim()) throw new HttpError(400, `Describe ${label}`, k);
   const oc = await onchainFor(b);
   if (oc && oc.reviewerShare !== "locked") throw new HttpError(409, "The review share is already paid");
-  const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id);
+  const pr = await one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id);
   if (!pr) throw new HttpError(409, "The developer has not linked a PR yet");
   const reviews = await listReviews(b.repo_full_name, pr.number, u.access_token);
   const r = reviews.find((x) => x.id === Number(input.reviewId));
@@ -434,7 +434,7 @@ export async function attachReview(
     repoId: b.repo_id, pr: pr.number, reviewId: r.id, reviewer: r.user.id, commit: r.commit_id, outcome: r.state,
     testSteps: input.testSteps.trim(), actualResult: input.actualResult.trim(), expectedResult: input.expectedResult.trim(),
   };
-  run(
+  await run(
     `INSERT INTO reviews (bounty_id, github_review_id, reviewer_id, commit_sha, outcome, github_state, summary, test_steps, actual_result,
        expected_result, evidence_hash, html_url, submitted_at, attached_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(github_review_id) DO UPDATE SET test_steps=excluded.test_steps, actual_result=excluded.actual_result,
@@ -442,33 +442,33 @@ export async function attachReview(
     id, r.id, r.user.id, r.commit_id, r.state, r.state, r.body.slice(0, 2000), evidence.testSteps, evidence.actualResult, evidence.expectedResult,
     hashJson(evidence), r.html_url, r.submitted_at, now(),
   );
-  logActivity(id, `Review attached: ${r.state === "APPROVED" ? "Approved" : "Changes requested"} on ${r.commit_id.slice(0, 7)}`, u.login, r.html_url);
+  await logActivity(id, `Review attached: ${r.state === "APPROVED" ? "Approved" : "Changes requested"} on ${r.commit_id.slice(0, 7)}`, u.login, r.html_url);
 }
 
 /** Fresh GitHub pull of the linked PR and attached reviews. Failure keeps the last good state. */
 export async function syncGithub(b: BountyRow, token?: string | null) {
-  const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", b.id);
+  const pr = await one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", b.id);
   try {
     if (pr) {
       const p = await getPull(b.repo_full_name, pr.number, token);
-      savePull(b.id, p);
+      await savePull(b.id, p);
       const reviews = await listReviews(b.repo_full_name, pr.number, token);
-      for (const r of reviews) run("UPDATE reviews SET github_state = ? WHERE github_review_id = ? AND bounty_id = ?", r.state, r.id, b.id);
-      if (p.merged_at && !pr.merged_at) logActivity(b.id, `PR #${p.number} merged on GitHub`, null, p.html_url);
+      for (const r of reviews) await run("UPDATE reviews SET github_state = ? WHERE github_review_id = ? AND bounty_id = ?", r.state, r.id, b.id);
+      if (p.merged_at && !pr.merged_at) await logActivity(b.id, `PR #${p.number} merged on GitHub`, null, p.html_url);
     }
-    run("UPDATE bounties SET last_github_sync_at = ?, last_github_error = NULL WHERE id = ?", now(), b.id);
+    await run("UPDATE bounties SET last_github_sync_at = ?, last_github_error = NULL WHERE id = ?", now(), b.id);
     return null;
   } catch (e) {
     const msg = e instanceof GitHubError && e.rateLimitedUntil
       ? `GitHub rate limit reached. Retry after ${new Date(e.rateLimitedUntil * 1000).toISOString().slice(11, 16)} UTC.`
       : e instanceof Error ? e.message : "GitHub sync failed";
-    run("UPDATE bounties SET last_github_error = ? WHERE id = ?", msg, b.id);
+    await run("UPDATE bounties SET last_github_error = ? WHERE id = ?", msg, b.id);
     return msg;
   }
 }
 
 export async function prepareRelease(u: SessionUser, id: string, kind: "review" | "developer") {
-  const b = mustRow(id);
+  const b = await mustRow(id);
   if (b.maintainer_github_id !== u.github_id) throw new HttpError(403, "Only the maintainer releases payouts");
   requireWallet(u, b.funder_address ?? undefined);
   const err = await syncGithub(b, u.access_token);
@@ -476,11 +476,11 @@ export async function prepareRelease(u: SessionUser, id: string, kind: "review" 
   const oc = await onchainFor(b);
   if (!oc) throw new HttpError(409, "The bounty is not funded on-chain");
   if ((await chainNow()) >= oc.expiresAt) throw new HttpError(409, "The bounty has expired; only a refund is possible now");
-  const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id);
+  const pr = await one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id);
 
   if (kind === "review") {
     if (oc.reviewerShare !== "locked") throw new HttpError(409, "The reviewer share is already settled");
-    const r = one<ReviewRow>("SELECT * FROM reviews WHERE bounty_id = ? ORDER BY attached_at DESC LIMIT 1", id);
+    const r = await one<ReviewRow>("SELECT * FROM reviews WHERE bounty_id = ? ORDER BY attached_at DESC LIMIT 1", id);
     if (!r || !pr) throw new HttpError(409, "No review is attached yet");
     if (r.github_state === "DISMISSED") throw new HttpError(409, "The attached review was dismissed on GitHub. Ask for a new review.");
     if (r.commit_sha !== pr.head_sha) throw new HttpError(409, "The PR has new commits since this review. Ask the reviewer for a fresh review.");
@@ -495,20 +495,20 @@ export async function prepareRelease(u: SessionUser, id: string, kind: "review" 
   return { evidenceHash: hashJson({ repoId: b.repo_id, pr: p.number, head: p.head.sha, mergeCommit: p.merge_commit_sha, mergedAt: p.merged_at }) };
 }
 
-export function recordTx(u: SessionUser, id: string, kind: TxKind, hash: string) {
-  const b = mustRow(id);
+export async function recordTx(u: SessionUser, id: string, kind: TxKind, hash: string) {
+  const b = await mustRow(id);
   if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new HttpError(400, "Invalid transaction hash");
   const roles = rolesOf(b, u);
   // Refunds and signed proofs (pay-on-proof bounties) can be submitted by anyone; the escrow fixes the recipient.
   const open = kind === "refund" || (b.payout_mode === "proof" && (kind === "releaseReview" || kind === "releaseDeveloper"));
   if (!open && !roles.includes("maintainer")) throw new HttpError(403, "Only the maintainer sends this transaction");
-  run(
+  await run(
     `INSERT INTO txs (chain_id, hash, bounty_id, kind, status, from_address, created_at, updated_at) VALUES (?,?,?,?, 'pending', ?, ?, ?)
      ON CONFLICT(chain_id, hash) DO NOTHING`,
     chain.id, hash.toLowerCase(), id, kind, u.wallet, now(), now(),
   );
   const label = { approve: "Allowance approval", fund: "Funding", releaseReview: "Review payout", releaseDeveloper: "Developer payout", refund: "Refund" }[kind];
-  logActivity(id, `${label} sent; waiting for receipt`, u.login, hash.toLowerCase());
+  await logActivity(id, `${label} sent; waiting for receipt`, u.login, hash.toLowerCase());
 }
 
 // ------------------------------------------------------------------ views
@@ -540,7 +540,7 @@ function phaseOf(b: BountyRow, s: Shares, expiresAt: number, bothAccepted: boole
 
 /** Reconcile one bounty against GitHub and the chain, then build the public view. */
 export async function loadBounty(id: string, viewer: SessionUser | null, opts: { sync?: boolean } = {}): Promise<BountyView | null> {
-  let b = getRow(id);
+  let b = await getRow(id);
   if (!b) return null;
   let chainOk = true;
   let chainError: string | null = null;
@@ -557,7 +557,7 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
         await retryRepro(b);
         await checkFix(b, viewer?.access_token);
       } catch (e) {
-        logActivity(id, `Proof check paused: ${e instanceof Error ? e.message.split("\n")[0] : "error"}`, null);
+        await logActivity(id, `Proof check paused: ${e instanceof Error ? e.message.split("\n")[0] : "error"}`, null);
       }
     }
     try {
@@ -568,38 +568,38 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
       chainError = e instanceof Error ? e.message.split("\n")[0] : "RPC unavailable";
     }
     if (oc && b.status === "draft") {
-      tx(() => run("UPDATE bounties SET status='funded', funder_address=?, updated_at=? WHERE id=? AND status='draft'", oc!.funder, now(), id));
-      logActivity(id, "Funding confirmed on-chain; terms are locked", null);
+      await tx(() => run("UPDATE bounties SET status='funded', funder_address=?, updated_at=? WHERE id=? AND status='draft'", oc!.funder, now(), id));
+      await logActivity(id, "Funding confirmed on-chain; terms are locked", null);
     }
-    b = getRow(id)!;
+    b = (await getRow(id))!;
   }
 
-  const s = sharesFromEvents(eventsFor(b.funding_id));
+  const s = sharesFromEvents(await eventsFor(b.funding_id));
   // Prefer a direct contract read over indexed events when we have one.
   if (oc) Object.assign(s, { developer: oc.developerShare, reviewer: oc.reviewerShare, funder: oc.funder, onchainHash: oc.termsHash });
 
-  const acc = accepted(id, b.version);
+  const acc = await accepted(id, b.version);
   const bothAccepted = acc.has("developer") && acc.has("reviewer");
   const t = opts.sync === false ? now() : await chainNow();
   const phase = phaseOf(b, s, b.expires_at, bothAccepted, t);
   const total = BigInt(b.total_units);
   const { reviewer: revAmt, developer: devAmt } = splitAmount(total, b.reviewer_bps);
 
-  const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id) ?? null;
-  const reviewRows = all<ReviewRow>("SELECT * FROM reviews WHERE bounty_id = ? ORDER BY attached_at DESC", id);
+  const pr = await one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", id) ?? null;
+  const reviewRows = await all<ReviewRow>("SELECT * FROM reviews WHERE bounty_id = ? ORDER BY attached_at DESC", id);
   const reviews = reviewRows.map((r) => ({
     githubReviewId: r.github_review_id, outcome: r.outcome, githubState: r.github_state, commitSha: r.commit_sha, summary: r.summary,
     testSteps: r.test_steps, actualResult: r.actual_result, expectedResult: r.expected_result, evidenceHash: r.evidence_hash,
     htmlUrl: r.html_url, submittedAt: r.submitted_at, stale: !!pr && r.commit_sha !== pr.head_sha, dismissed: r.github_state === "DISMISSED",
   }));
-  const txs = all<{ hash: string; kind: TxKind; status: "pending" | "confirmed" | "failed"; error: string | null; created_at: number }>(
+  const txs = (await all<{ hash: string; kind: TxKind; status: "pending" | "confirmed" | "failed"; error: string | null; created_at: number }>(
     "SELECT hash, kind, status, error, created_at FROM txs WHERE chain_id = ? AND bounty_id = ? ORDER BY created_at DESC",
     chain.id, id,
-  ).map((t) => ({ hash: t.hash, kind: t.kind, status: t.status, error: t.error, at: t.created_at }));
+  )).map((t) => ({ hash: t.hash, kind: t.kind, status: t.status, error: t.error, at: t.created_at }));
   const pendingOf = (k: TxKind) => txs.find((t) => t.kind === k && t.status === "pending")?.hash ?? null;
 
   const latest = reviews[0];
-  const proofRows = b.payout_mode === "proof" ? proofsOf(id) : [];
+  const proofRows = b.payout_mode === "proof" ? await proofsOf(id) : [];
   const repro = proofRows.find((p) => p.kind === "repro");
   const fix = proofRows.find((p) => p.kind === "fix");
   const proofMode = b.payout_mode === "proof";
@@ -663,7 +663,7 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
   }
   const funded = s.developer === "none" ? 0n : total;
 
-  const activity: ActivityView[] = all<ActivityView>("SELECT at, actor, message, ref FROM activity WHERE bounty_id = ? ORDER BY id DESC LIMIT 50", id);
+  const activity: ActivityView[] = await all<ActivityView>("SELECT at, actor, message, ref FROM activity WHERE bounty_id = ? ORDER BY id DESC LIMIT 50", id);
 
   return {
     id: b.id,
@@ -754,24 +754,24 @@ function nextAction(
   return { text: `Waiting for PR #${pr.number} to be merged`, actor: "maintainer" };
 }
 
-function proofSummary(b: BountyRow, s: Shares) {
-  const proofs = proofsOf(b.id);
+async function proofSummary(b: BountyRow, s: Shares) {
+  const proofs = await proofsOf(b.id);
   const repro = proofs.find((p) => p.kind === "repro");
   if (s.reviewer === "locked") return repro?.status === "verified" ? "Bug reproduced, payout pending" : "Waiting for a reproduction";
   if (s.developer === "locked") return proofs.find((p) => p.kind === "fix")?.status === "verified" ? "Fix verified, payout pending" : "Bug reproduced, waiting for a fix";
   return "Settled";
 }
 
-export function listBounties(viewer: SessionUser | null, t = now()): BountySummary[] {
-  const rows = all<BountyRow>("SELECT * FROM bounties WHERE chain_id = ? AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 200", chain.id);
-  return rows.map((b) => {
-    const s = sharesFromEvents(eventsFor(b.funding_id));
-    const acc = accepted(b.id, b.version);
+export async function listBounties(viewer: SessionUser | null, t = now()): Promise<BountySummary[]> {
+  const rows = await all<BountyRow>("SELECT * FROM bounties WHERE chain_id = ? AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 200", chain.id);
+  return Promise.all(rows.map(async (b) => {
+    const s = sharesFromEvents(await eventsFor(b.funding_id));
+    const acc = await accepted(b.id, b.version);
     const phase = phaseOf(b, s, b.expires_at, acc.has("developer") && acc.has("reviewer"), t);
     const { reviewer, developer } = splitAmount(BigInt(b.total_units), b.reviewer_bps);
     const roles = rolesOf(b, viewer);
-    const pr = one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", b.id);
-    const latest = one<ReviewRow>("SELECT * FROM reviews WHERE bounty_id = ? ORDER BY attached_at DESC LIMIT 1", b.id);
+    const pr = await one<PrRow>("SELECT * FROM pull_requests WHERE bounty_id = ?", b.id);
+    const latest = await one<ReviewRow>("SELECT * FROM reviews WHERE bounty_id = ? ORDER BY attached_at DESC LIMIT 1", b.id);
     const stale = !!latest && !!pr && latest.commit_sha !== pr.head_sha;
     const needs: BountySummary["needs"] = [];
     if (phase === "active") {
@@ -788,8 +788,8 @@ export function listBounties(viewer: SessionUser | null, t = now()): BountySumma
       id: b.id, title: b.title, repo: b.repo_full_name, issueNo: b.issue_no, totalUnits: b.total_units,
       developer: { login: b.developer_login, amount: developer.toString(), share: s.developer },
       reviewer: { login: b.reviewer_login, amount: reviewer.toString(), share: s.reviewer },
-      phase, nextAction: b.payout_mode === "proof" && phase === "active" ? proofSummary(b, s) : next, expiresAt: b.expires_at, roles, needs,
+      phase, nextAction: b.payout_mode === "proof" && phase === "active" ? await proofSummary(b, s) : next, expiresAt: b.expires_at, roles, needs,
       payoutMode: b.payout_mode,
     };
-  });
+  }));
 }

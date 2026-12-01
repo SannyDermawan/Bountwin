@@ -17,5 +17,5 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const u = await requireUser();
-  cancelDraft(u, (await params).id);
+  await cancelDraft(u, (await params).id);
 });

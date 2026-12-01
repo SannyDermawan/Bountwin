@@ -26,7 +26,7 @@ export function indexEscrow(): Promise<IndexResult> {
 async function runIndex(): Promise<IndexResult> {
   const escrow = chain.escrow!.toLowerCase();
   try {
-    const cp = one<{ block_number: number; block_hash: string }>(
+    const cp = await one<{ block_number: number; block_hash: string }>(
       "SELECT block_number, block_hash FROM sync_checkpoints WHERE chain_id = ? AND contract = ?",
       chain.id,
       escrow,
@@ -38,7 +38,7 @@ async function runIndex(): Promise<IndexResult> {
       else {
         // Canonical block changed (reorg or chain reset): drop recent events and re-read them.
         const rewindTo = BigInt(cp.block_number) > REORG_DEPTH ? BigInt(cp.block_number) - REORG_DEPTH : chain.startBlock;
-        run("DELETE FROM chain_events WHERE chain_id = ? AND block_number >= ?", chain.id, Number(rewindTo));
+        await run("DELETE FROM chain_events WHERE chain_id = ? AND block_number >= ?", chain.id, Number(rewindTo));
         from = rewindTo < chain.startBlock ? chain.startBlock : rewindTo;
       }
     }
@@ -47,9 +47,9 @@ async function runIndex(): Promise<IndexResult> {
       const end = start + CHUNK - 1n > head ? head : start + CHUNK - 1n;
       const logs = await publicClient.getContractEvents({ address: chain.escrow!, abi: escrowAbi, fromBlock: start, toBlock: end });
       const endBlock = await publicClient.getBlock({ blockNumber: end });
-      tx(() => {
-        for (const l of logs) saveLog(l as Log & { eventName: string; args: Record<string, unknown> });
-        run(
+      await tx(async () => {
+        for (const l of logs) await saveLog(l as Log & { eventName: string; args: Record<string, unknown> });
+        await run(
           `INSERT INTO sync_checkpoints (chain_id, contract, block_number, block_hash, updated_at) VALUES (?,?,?,?,?)
            ON CONFLICT(chain_id, contract) DO UPDATE SET block_number = excluded.block_number, block_hash = excluded.block_hash, updated_at = excluded.updated_at`,
           chain.id,
@@ -66,8 +66,8 @@ async function runIndex(): Promise<IndexResult> {
   }
 }
 
-function saveLog(l: Log & { eventName: string; args: Record<string, unknown> }) {
-  run(
+async function saveLog(l: Log & { eventName: string; args: Record<string, unknown> }) {
+  await run(
     `INSERT INTO chain_events (chain_id, tx_hash, log_index, block_number, block_hash, event, funding_id, data)
      VALUES (?,?,?,?,?,?,?,?)
      ON CONFLICT(chain_id, tx_hash, log_index) DO UPDATE SET block_number = excluded.block_number, block_hash = excluded.block_hash`,
@@ -135,7 +135,7 @@ export async function chainNow(): Promise<number> {
 
 /** Confirm or fail pending transactions from their receipts. */
 export async function reconcileTxs(bountyId: string) {
-  const pending = all<{ hash: string; created_at: number }>(
+  const pending = await all<{ hash: string; created_at: number }>(
     "SELECT hash, created_at FROM txs WHERE chain_id = ? AND bounty_id = ? AND status = 'pending'",
     chain.id,
     bountyId,
@@ -144,11 +144,11 @@ export async function reconcileTxs(bountyId: string) {
     const receipt = await publicClient.getTransactionReceipt({ hash: p.hash as Hex }).catch(() => null);
     if (!receipt) {
       if (now() - p.created_at > 60 * 30)
-        run("UPDATE txs SET status = 'failed', error = ?, updated_at = ? WHERE chain_id = ? AND hash = ?", "Not found on chain after 30 minutes. It may have been dropped; try again.", now(), chain.id, p.hash);
+        await run("UPDATE txs SET status = 'failed', error = ?, updated_at = ? WHERE chain_id = ? AND hash = ?", "Not found on chain after 30 minutes. It may have been dropped; try again.", now(), chain.id, p.hash);
       continue;
     }
     const ok = receipt.status === "success";
-    run(
+    await run(
       "UPDATE txs SET status = ?, error = ?, updated_at = ? WHERE chain_id = ? AND hash = ?",
       ok ? "confirmed" : "failed",
       ok ? null : "Reverted on-chain. Refresh to read the latest state, then retry.",

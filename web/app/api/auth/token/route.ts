@@ -15,6 +15,6 @@ export const POST = handle(async (req: Request) => {
   });
   if (!res.ok) throw new HttpError(401, "GitHub rejected that token");
   const gh = (await res.json()) as GhUser;
-  await createSession(upsertUser(gh, token));
+  await createSession(await upsertUser(gh, token));
   return { login: gh.login };
 });

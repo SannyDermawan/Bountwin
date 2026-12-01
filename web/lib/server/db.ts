@@ -1,5 +1,6 @@
 import "server-only";
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client, type InValue, type ResultSet, type Transaction } from "@libsql/client";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -184,52 +185,68 @@ const MIGRATIONS: string[] = [
   `,
 ];
 
-function open() {
-  const dir = process.env.DATA_DIR ?? path.join(process.cwd(), ".data");
+// Turso (libSQL over HTTP) when TURSO_DATABASE_URL is set, as on Vercel; a local SQLite file otherwise.
+function connect(): Client {
+  const url = process.env.TURSO_DATABASE_URL;
+  if (url) return createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+  const dir = path.resolve(process.env.DATA_DIR ?? ".data");
   mkdirSync(dir, { recursive: true });
-  const db = new DatabaseSync(path.join(dir, "bountwin.db"));
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  const current = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-  for (let i = current; i < MIGRATIONS.length; i++) {
-    db.exec("BEGIN");
-    try {
-      db.exec(MIGRATIONS[i]);
-      db.exec(`PRAGMA user_version = ${i + 1}`);
-      db.exec("COMMIT");
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
-  }
-  return db;
+  const rel = path.relative(process.cwd(), path.join(dir, "bountwin.db"));
+  const file = path.isAbsolute(rel) ? "/" + path.join(dir, "bountwin.db") : rel;
+  return createClient({ url: "file:" + file.replaceAll("\\", "/") });
 }
 
-const g = globalThis as unknown as { __bwdb?: DatabaseSync };
-export const db: DatabaseSync = g.__bwdb ?? (g.__bwdb = open());
+async function migrate(c: Client) {
+  await c.execute("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");
+  let v = (await c.execute("SELECT v FROM schema_version")).rows[0]?.[0] as number | undefined;
+  if (v === undefined) {
+    // Local databases from before schema_version kept the count in PRAGMA user_version.
+    v = Number((await c.execute("PRAGMA user_version").catch(() => null))?.rows[0]?.[0] ?? 0);
+    await c.execute({ sql: "INSERT INTO schema_version (v) VALUES (?)", args: [v] });
+  }
+  for (let i = v; i < MIGRATIONS.length; i++) {
+    const stmts = MIGRATIONS[i].split(";").map((x) => x.trim()).filter(Boolean);
+    await c.batch([...stmts, { sql: "UPDATE schema_version SET v = ?", args: [i + 1] }], "write");
+  }
+  return c;
+}
+
+const g = globalThis as unknown as { __bwdb?: Promise<Client> };
+const client = () => (g.__bwdb ??= migrate(connect()).catch((e) => { g.__bwdb = undefined; throw e; }));
 
 export const now = () => Math.floor(Date.now() / 1000);
 
 type Row = Record<string, unknown>;
-// node:sqlite rows have a null prototype; React and JSON helpers expect plain objects.
-const plain = (r: unknown) => (r ? { ...(r as object) } : undefined);
-export const one = <T = Row>(sql: string, ...args: (string | number | bigint | null)[]) =>
-  plain(db.prepare(sql).get(...args)) as T | undefined;
-export const all = <T = Row>(sql: string, ...args: (string | number | bigint | null)[]) =>
-  db.prepare(sql).all(...args).map(plain) as T[];
-export const run = (sql: string, ...args: (string | number | bigint | null)[]) => db.prepare(sql).run(...args);
+type Arg = string | number | bigint | null;
+const txStore = new AsyncLocalStorage<Transaction>();
+async function exec(sql: string, args: Arg[]): Promise<ResultSet> {
+  return (txStore.getStore() ?? (await client())).execute({ sql, args: args as InValue[] });
+}
+const rows = (rs: ResultSet) => rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])));
 
-export function tx<T>(fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
+export const one = async <T = Row>(sql: string, ...args: Arg[]) => rows(await exec(sql, args))[0] as T | undefined;
+export const all = async <T = Row>(sql: string, ...args: Arg[]) => rows(await exec(sql, args)) as T[];
+export const run = async (sql: string, ...args: Arg[]) => {
+  const rs = await exec(sql, args);
+  return { changes: rs.rowsAffected, lastInsertRowid: rs.lastInsertRowid };
+};
+
+/** Run fn in one write transaction; one/all/run inside it use the transaction. */
+export async function tx<T>(fn: () => Promise<T>): Promise<T> {
+  if (txStore.getStore()) return fn();
+  const t = await (await client()).transaction("write");
   try {
-    const r = fn();
-    db.exec("COMMIT");
+    const r = await txStore.run(t, fn);
+    await t.commit();
     return r;
   } catch (e) {
-    db.exec("ROLLBACK");
+    await t.rollback().catch(() => {});
     throw e;
+  } finally {
+    t.close();
   }
 }
 
 export function logActivity(bountyId: string, message: string, actor: string | null = null, ref: string | null = null) {
-  run("INSERT INTO activity (bounty_id, at, actor, message, ref) VALUES (?,?,?,?,?)", bountyId, now(), actor, message, ref);
+  return run("INSERT INTO activity (bounty_id, at, actor, message, ref) VALUES (?,?,?,?,?)", bountyId, now(), actor, message, ref);
 }

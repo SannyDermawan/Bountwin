@@ -122,8 +122,8 @@ function seedFixture(): FixtureState {
   };
 }
 
-export function fixture(): FixtureState {
-  const row = one<{ value: string }>("SELECT value FROM kv WHERE key = 'github_fixture'");
+export async function fixture(): Promise<FixtureState> {
+  const row = await one<{ value: string }>("SELECT value FROM kv WHERE key = 'github_fixture'");
   if (row) {
     const s = JSON.parse(row.value) as FixtureState;
     // Older local databases predate the agent persona.
@@ -131,11 +131,11 @@ export function fixture(): FixtureState {
     return s;
   }
   const s = seedFixture();
-  saveFixture(s);
+  await saveFixture(s);
   return s;
 }
-export function saveFixture(s: FixtureState) {
-  run("INSERT INTO kv (key, value) VALUES ('github_fixture', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(s));
+export async function saveFixture(s: FixtureState) {
+  await run("INSERT INTO kv (key, value) VALUES ('github_fixture', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(s));
 }
 export const fakeSha = (n: number) => (n.toString(16).padStart(8, "0") + "c0ffee5eed".repeat(4)).slice(0, 40);
 
@@ -146,13 +146,13 @@ function fx<T>(v: T | undefined, what: string): T {
 
 // ---------------- public API ----------------
 export async function getUserByLogin(login: string, token?: string | null): Promise<GhUser> {
-  if (githubMode() === "fixture") return fx(fixture().users.find((u) => u.login.toLowerCase() === login.toLowerCase()), login);
+  if (githubMode() === "fixture") return fx((await fixture()).users.find((u) => u.login.toLowerCase() === login.toLowerCase()), login);
   return gh<GhUser>(`/users/${encodeURIComponent(login)}`, token);
 }
 
 export async function getRepo(fullName: string, token?: string | null, viewerId?: number): Promise<GhRepo> {
   if (githubMode() === "fixture") {
-    const r = fx(fixture().repos.find((x) => x.full_name.toLowerCase() === fullName.toLowerCase()), fullName);
+    const r = fx((await fixture()).repos.find((x) => x.full_name.toLowerCase() === fullName.toLowerCase()), fullName);
     const admin = viewerId !== undefined && r.admins.includes(viewerId);
     return { ...r, permissions: { admin, maintain: admin, push: admin } };
   }
@@ -161,15 +161,15 @@ export async function getRepo(fullName: string, token?: string | null, viewerId?
 
 export async function listManagedRepos(token: string | null, viewerId: number): Promise<GhRepo[]> {
   if (githubMode() === "fixture")
-    return fixture().repos.filter((r) => r.admins.includes(viewerId)).map((r) => ({ ...r, permissions: { admin: true, maintain: true, push: true } }));
+    return (await fixture()).repos.filter((r) => r.admins.includes(viewerId)).map((r) => ({ ...r, permissions: { admin: true, maintain: true, push: true } }));
   const repos = await gh<GhRepo[]>(`/user/repos?per_page=100&sort=updated&affiliation=owner,organization_member,collaborator`, token);
   return repos.filter((r) => !r.private && (r.permissions?.admin || r.permissions?.maintain));
 }
 
 export async function getIssue(fullName: string, number: number, token?: string | null): Promise<GhIssue> {
   if (githubMode() === "fixture") {
-    const repo = fixture().repos.find((r) => r.full_name === fullName);
-    return fx(fixture().issues.find((i) => i.repo_id === repo?.id && i.number === number), `${fullName}#${number}`);
+    const repo = (await fixture()).repos.find((r) => r.full_name === fullName);
+    return fx((await fixture()).issues.find((i) => i.repo_id === repo?.id && i.number === number), `${fullName}#${number}`);
   }
   const issue = await gh<GhIssue>(`/repos/${fullName}/issues/${number}`, token);
   if (issue.pull_request) throw new GitHubError(`#${number} is a pull request, not an issue`, 422);
@@ -178,16 +178,16 @@ export async function getIssue(fullName: string, number: number, token?: string 
 
 export async function getPull(fullName: string, number: number, token?: string | null): Promise<GhPull> {
   if (githubMode() === "fixture") {
-    const repo = fixture().repos.find((r) => r.full_name === fullName);
-    return fx(fixture().pulls.find((p) => p.repo_id === repo?.id && p.number === number), `${fullName}#${number}`);
+    const repo = (await fixture()).repos.find((r) => r.full_name === fullName);
+    return fx((await fixture()).pulls.find((p) => p.repo_id === repo?.id && p.number === number), `${fullName}#${number}`);
   }
   return gh<GhPull>(`/repos/${fullName}/pulls/${number}`, token);
 }
 
 export async function listReviews(fullName: string, number: number, token?: string | null): Promise<GhReview[]> {
   if (githubMode() === "fixture") {
-    const repo = fixture().repos.find((r) => r.full_name === fullName);
-    return fixture().reviews.filter((r) => r.repo_id === repo?.id && r.pull === number).map((r) => structuredClone(r));
+    const repo = (await fixture()).repos.find((r) => r.full_name === fullName);
+    return (await fixture()).reviews.filter((r) => r.repo_id === repo?.id && r.pull === number).map((r) => structuredClone(r));
   }
   return gh<GhReview[]>(`/repos/${fullName}/pulls/${number}/reviews?per_page=100`, token);
 }

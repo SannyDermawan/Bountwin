@@ -42,8 +42,8 @@ const proofOf = (bountyId: string, kind: "repro" | "fix") => one<ProofRow>("SELE
 
 const idOf = (b: BountyRow) => `${b.test_path} > ${b.test_name}`;
 
-function save(b: BountyRow, kind: "repro" | "fix", pr: number, author: number | null, r: CiReport, status: "verified" | "rejected", evidenceHash: string, message: string) {
-  run(
+async function save(b: BountyRow, kind: "repro" | "fix", pr: number, author: number | null, r: CiReport, status: "verified" | "rejected", evidenceHash: string, message: string) {
+  await run(
     `INSERT INTO proofs (bounty_id, kind, pr_number, commit_sha, author_id, test_file_hash, status, message, report, run_url, evidence_hash, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(bounty_id, kind) DO UPDATE SET pr_number=excluded.pr_number, commit_sha=excluded.commit_sha, author_id=excluded.author_id,
@@ -57,7 +57,7 @@ const inFlight = new Set<string>();
 
 /** Sign the verified proof as the attestor and relay it. Safe to call repeatedly. */
 async function settle(b: BountyRow, kind: "repro" | "fix") {
-  const p = proofOf(b.id, kind);
+  const p = await proofOf(b.id, kind);
   if (!p || p.status !== "verified" || p.relay_tx) return;
   const mine = attestorAddress();
   if (!mine || b.attestor_address?.toLowerCase() !== mine.toLowerCase()) return; // another attestor signs this bounty
@@ -69,17 +69,17 @@ async function settle(b: BountyRow, kind: "repro" | "fix") {
     const deadline = now() + 3600;
     const signature = p.signature && p.deadline && p.deadline > now() + 60 ? (p.signature as Hex) : await signRelease(b.funding_id as Hex, share, p.evidence_hash as Hex, deadline);
     const dl = p.signature && p.deadline && p.deadline > now() + 60 ? p.deadline : deadline;
-    run("UPDATE proofs SET signature = ?, deadline = ? WHERE bounty_id = ? AND kind = ?", signature, dl, b.id, kind);
+    await run("UPDATE proofs SET signature = ?, deadline = ? WHERE bounty_id = ? AND kind = ?", signature, dl, b.id, kind);
     if (!relayerAddress()) return;
     try {
       const hash = await relayRelease(b.funding_id as Hex, share, p.evidence_hash as Hex, dl, signature);
-      run("UPDATE proofs SET relay_tx = ?, relay_error = NULL WHERE bounty_id = ? AND kind = ?", hash.toLowerCase(), b.id, kind);
-      run(
+      await run("UPDATE proofs SET relay_tx = ?, relay_error = NULL WHERE bounty_id = ? AND kind = ?", hash.toLowerCase(), b.id, kind);
+      await run(
         `INSERT INTO txs (chain_id, hash, bounty_id, kind, status, from_address, created_at, updated_at) VALUES (?,?,?,?, 'pending', ?, ?, ?)
          ON CONFLICT(chain_id, hash) DO NOTHING`,
         chain.id, hash.toLowerCase(), b.id, kind === "repro" ? "releaseReview" : "releaseDeveloper", relayerAddress(), now(), now(),
       );
-      logActivity(
+      await logActivity(
         b.id,
         kind === "repro" ? "Reproduction attested; reviewer payout relayed to the escrow" : "Fix attested; developer payout relayed to the escrow",
         "bountwin-attestor",
@@ -87,8 +87,8 @@ async function settle(b: BountyRow, kind: "repro" | "fix") {
       );
     } catch (e) {
       const msg = e instanceof Error ? e.message.split("\n")[0] : "Relay failed";
-      run("UPDATE proofs SET relay_error = ? WHERE bounty_id = ? AND kind = ?", msg, b.id, kind);
-      logActivity(b.id, `Attestation signed, relay failed: ${msg}. Anyone can submit it from the bounty page.`, "bountwin-attestor");
+      await run("UPDATE proofs SET relay_error = ? WHERE bounty_id = ? AND kind = ?", msg, b.id, kind);
+      await logActivity(b.id, `Attestation signed, relay failed: ${msg}. Anyone can submit it from the bounty page.`, "bountwin-attestor");
     }
   } finally {
     inFlight.delete(key);
@@ -97,7 +97,7 @@ async function settle(b: BountyRow, kind: "repro" | "fix") {
 
 /** Reviewer (human or agent) claims the reviewer share with a reproduction PR. */
 export async function submitRepro(u: SessionUser, id: string, number: number) {
-  const b = getRow(id);
+  const b = await getRow(id);
   if (!b) throw new HttpError(404, "Bounty not found");
   if (b.payout_mode !== "proof") throw new HttpError(409, "This bounty pays on maintainer approval, not on CI proof");
   if (u.github_id !== b.reviewer_github_id) throw new HttpError(403, `Only @${b.reviewer_login} can submit the reproduction`);
@@ -119,26 +119,26 @@ export async function submitRepro(u: SessionUser, id: string, number: number) {
 
   const r = await ciReport(b.repo_full_name, p.head.sha, b.test_path!, b.test_name!, u.access_token);
   if (!r) throw new HttpError(409, `CI has not reported on ${p.head.sha.slice(0, 7)} yet. Wait for the bountwin-verify check, then submit again.`);
-  const reject = (msg: string, field = "ci") => {
-    save(b, "repro", number, p.user.id, r, "rejected", "", msg);
-    logActivity(id, `Reproduction rejected: ${msg}`, u.login, r.runUrl ?? p.html_url);
+  const reject = async (msg: string, field = "ci"): Promise<never> => {
+    await save(b, "repro", number, p.user.id, r, "rejected", "", msg);
+    await logActivity(id, `Reproduction rejected: ${msg}`, u.login, r.runUrl ?? p.html_url);
     throw new HttpError(400, msg, field);
   };
-  if (r.status === "missing") reject(r.message);
-  if (r.status !== "failed") reject(`The test passes on ${p.head.sha.slice(0, 7)}, so it does not reproduce the bug`);
-  if (!r.message.includes(b.expected_failure!)) reject(`The test fails, but with "${r.message.replace(/\s+/g, " ").trim()}" instead of the agreed "${b.expected_failure}"`);
+  if (r.status === "missing") await reject(r.message);
+  if (r.status !== "failed") await reject(`The test passes on ${p.head.sha.slice(0, 7)}, so it does not reproduce the bug`);
+  if (!r.message.includes(b.expected_failure!)) await reject(`The test fails, but with "${r.message.replace(/\s+/g, " ").trim()}" instead of the agreed "${b.expected_failure}"`);
   const others = r.failed.filter((t) => t !== idOf(b));
-  if (others.length) reject(`Other tests fail too (${others.join(", ")}), so the failure is not isolated`);
+  if (others.length) await reject(`Other tests fail too (${others.join(", ")}), so the failure is not isolated`);
 
   const evidence = {
     kind: "repro", repoId: b.repo_id, pr: number, commit: p.head.sha, author: p.user.id, testPath: b.test_path, testName: b.test_name,
     testFileHash: r.testFileHash, message: r.message, runUrl: r.runUrl, runner: r.runner,
   };
   const evidenceHash = hashJson(evidence);
-  save(b, "repro", number, p.user.id, r, "verified", evidenceHash, r.message);
-  logActivity(id, `Bug reproduced: ${b.test_name} fails on ${p.head.sha.slice(0, 7)} as agreed`, u.login, r.runUrl ?? p.html_url);
+  await save(b, "repro", number, p.user.id, r, "verified", evidenceHash, r.message);
+  await logActivity(id, `Bug reproduced: ${b.test_name} fails on ${p.head.sha.slice(0, 7)} as agreed`, u.login, r.runUrl ?? p.html_url);
   await settle(b, "repro");
-  return { evidenceHash, report: r, proof: proofOf(id, "repro") };
+  return { evidenceHash, report: r, proof: await proofOf(id, "repro") };
 }
 
 /** Developer share: check the merged fix against the same test. Runs on every sync; idempotent. */
@@ -155,11 +155,11 @@ export async function checkFix(b: BountyRow, token?: string | null) {
 }
 
 async function checkFixOnce(b: BountyRow, token?: string | null) {
-  const repro = proofOf(b.id, "repro");
-  const fix = proofOf(b.id, "fix");
+  const repro = await proofOf(b.id, "repro");
+  const fix = await proofOf(b.id, "fix");
   if (fix?.status === "verified") return settle(b, "fix");
   if (repro?.status !== "verified") return;
-  const pr = one<{ number: number }>("SELECT number FROM pull_requests WHERE bounty_id = ?", b.id);
+  const pr = await one<{ number: number }>("SELECT number FROM pull_requests WHERE bounty_id = ?", b.id);
   if (!pr) return;
   const p = await getPull(b.repo_full_name, pr.number, token);
   if (!p.merged_at || !p.merge_commit_sha) return;
@@ -170,9 +170,9 @@ async function checkFixOnce(b: BountyRow, token?: string | null) {
 
   const r = await ciReport(b.repo_full_name, p.merge_commit_sha, b.test_path!, b.test_name!, token);
   if (!r) return; // CI still running
-  const fail = (msg: string) => {
-    save(b, "fix", p.number, p.user.id, r, "rejected", "", msg);
-    logActivity(b.id, `Fix not accepted: ${msg}`, null, r.runUrl ?? p.html_url);
+  const fail = async (msg: string) => {
+    await save(b, "fix", p.number, p.user.id, r, "rejected", "", msg);
+    await logActivity(b.id, `Fix not accepted: ${msg}`, null, r.runUrl ?? p.html_url);
   };
   if (r.testFileHash !== repro.test_file_hash) return fail(`${b.test_path} on the merge commit is not the test that reproduced the bug`);
   if (r.status !== "passed") return fail(`${b.test_name} still ${r.status === "missing" ? "is missing" : "fails"} on ${p.merge_commit_sha.slice(0, 7)}`);
@@ -183,8 +183,8 @@ async function checkFixOnce(b: BountyRow, token?: string | null) {
     testPath: b.test_path, testName: b.test_name, testFileHash: r.testFileHash, passed: r.passed, runUrl: r.runUrl, runner: r.runner,
   };
   const evidenceHash = hashJson(evidence);
-  save(b, "fix", p.number, p.user.id, r, "verified", evidenceHash, `${b.test_name} passes on ${p.merge_commit_sha.slice(0, 7)}`);
-  logActivity(b.id, `Fix verified: ${b.test_name} passes on the merge commit ${p.merge_commit_sha.slice(0, 7)}`, null, r.runUrl ?? p.html_url);
+  await save(b, "fix", p.number, p.user.id, r, "verified", evidenceHash, `${b.test_name} passes on ${p.merge_commit_sha.slice(0, 7)}`);
+  await logActivity(b.id, `Fix verified: ${b.test_name} passes on the merge commit ${p.merge_commit_sha.slice(0, 7)}`, null, r.runUrl ?? p.html_url);
   await settle(b, "fix");
 }
 

@@ -22,19 +22,19 @@ export const POST = handle(async (req: Request) => {
   await assertSameOrigin();
   if (githubMode() !== "fixture") throw new HttpError(404, "Not available");
   const a = await body<Action>(req);
-  const s = fixture();
+  const s = await fixture();
   if (a.action === "state") return s;
   if (a.action === "newIssue") {
     // Fresh open issue on ledger-kit so demos and E2E runs never collide with an existing bounty.
     const number = 100 + ++s.seq;
     s.issues.push({ repo_id: 7001, number, title: a.title ?? `Demo issue ${number}`, state: "open", html_url: `https://github.com/bountwin-labs/ledger-kit/issues/${number}` });
     // Each demo issue starts from buggy code, even if an earlier demo merged the fix.
-    regressMain();
-    saveFixture(s);
+    await regressMain();
+    await saveFixture(s);
     return { number };
   }
 
-  const b = getRow(a.bountyId);
+  const b = await getRow(a.bountyId);
   if (!b) throw new HttpError(404, "Bounty not found");
   const repo = s.repos.find((r) => r.id === b.repo_id)!;
   const pulls = s.pulls.filter((p) => p.repo_id === b.repo_id);
@@ -48,7 +48,10 @@ export const POST = handle(async (req: Request) => {
   switch (a.action) {
     case "files":
       // What an agent can read from the repository: the default branch at its current commit.
-      return { commit: mainSha(), files: filesAt(mainSha()) };
+      {
+      const main = await mainSha();
+      return { commit: main, files: await filesAt(main) };
+    }
     case "openRepro":
     case "updateRepro": {
       // Pushed by the reviewer's own GitHub identity (a person or an agent account), never by Bountwin.
@@ -57,12 +60,12 @@ export const POST = handle(async (req: Request) => {
       if (!proofMode) throw new HttpError(409, "This bounty does not pay on CI proof");
       const content = String(a.content ?? "");
       if (!content.trim() || content.length > 20_000) throw new HttpError(400, "The test file is empty or too large");
-      const head = commit(mainSha(), { [b.test_path!]: content });
+      const head = await commit(await mainSha(), { [b.test_path!]: content });
       if (a.action === "updateRepro") {
         const pr = s.pulls.find((p) => p.repo_id === repo.id && p.number === a.number);
         if (!pr || pr.user.id !== me.github_id) throw new HttpError(404, "Reproduction PR not found");
-        Object.assign(pr, { head: { sha: head }, base: { ...pr.base, sha: mainSha() } });
-        saveFixture(s);
+        Object.assign(pr, { head: { sha: head }, base: { ...pr.base, sha: await mainSha() } });
+        await saveFixture(s);
         return { number: pr.number, sha: head };
       }
       const number = nextPrNumber();
@@ -75,22 +78,22 @@ export const POST = handle(async (req: Request) => {
         html_url: `${repo.html_url}/pull/${number}`,
         state: "open",
         user: author,
-        base: { ref: b.base_branch, sha: mainSha(), repo: { id: repo.id, full_name: repo.full_name } },
+        base: { ref: b.base_branch, sha: await mainSha(), repo: { id: repo.id, full_name: repo.full_name } },
         head: { sha: head },
         merged_at: null,
         merge_commit_sha: null,
       });
-      saveFixture(s);
+      await saveFixture(s);
       return { number, sha: head };
     }
     case "openPull": {
       const number = nextPrNumber();
       const dev = s.users.find((u) => u.id === b.developer_github_id) ?? FIXTURE_USERS.developer;
       // The fix keeps the reviewer's test file byte for byte; CI must run that exact test on the merge commit.
-      const fixCommit = () => {
+      const fixCommit = async () => {
         const reproPr = s.pulls.filter((p) => p.repo_id === repo.id && p.user.id === b.reviewer_github_id).at(-1);
-        const test = reproPr ? filesAt(reproPr.head.sha)?.[b.test_path!] : undefined;
-        return commit(mainSha(), { "src/invoice.js": INVOICE_FIXED, ...(test ? { [b.test_path!]: test } : {}) });
+        const test = reproPr ? (await filesAt(reproPr.head.sha))?.[b.test_path!] : undefined;
+        return commit(await mainSha(), { "src/invoice.js": INVOICE_FIXED, ...(test ? { [b.test_path!]: test } : {}) });
       };
       s.pulls.push({
         repo_id: repo.id,
@@ -100,18 +103,18 @@ export const POST = handle(async (req: Request) => {
         html_url: `${repo.html_url}/pull/${number}`,
         state: "open",
         user: dev,
-        base: { ref: a.wrongBranch ? "develop" : b.base_branch, sha: mainSha(), repo: { id: repo.id, full_name: repo.full_name } },
-        head: { sha: proofMode ? fixCommit() : sha() },
+        base: { ref: a.wrongBranch ? "develop" : b.base_branch, sha: await mainSha(), repo: { id: repo.id, full_name: repo.full_name } },
+        head: { sha: proofMode ? await fixCommit() : sha() },
         merged_at: null,
         merge_commit_sha: null,
       });
-      saveFixture(s);
+      await saveFixture(s);
       return { number };
     }
     case "pushCommit": {
       const devPull = pulls.filter((p) => p.user.id === b.developer_github_id).at(-1) ?? pull;
       if (!devPull) throw new HttpError(409, "Open a PR first");
-      devPull.head.sha = filesAt(devPull.head.sha) ? commit(devPull.head.sha, {}) : sha();
+      devPull.head.sha = (await filesAt(devPull.head.sha)) ? await commit(devPull.head.sha, {}) : sha();
       break;
     }
     case "review": {
@@ -129,7 +132,7 @@ export const POST = handle(async (req: Request) => {
         html_url: `${pull.html_url}#pullrequestreview-${id}`,
         submitted_at: ts(),
       });
-      saveFixture(s);
+      await saveFixture(s);
       return { reviewId: id };
     }
     case "dismissReview": {
@@ -141,11 +144,11 @@ export const POST = handle(async (req: Request) => {
     case "merge": {
       const devPull = pulls.filter((p) => p.user.id === b.developer_github_id).at(-1) ?? pull;
       if (!devPull) throw new HttpError(409, "Open a PR first");
-      const merged = filesAt(devPull.head.sha) ? mergeInto(devPull.head.sha) : sha();
+      const merged = (await filesAt(devPull.head.sha)) ? await mergeInto(devPull.head.sha) : sha();
       Object.assign(devPull, { state: "closed", merged_at: ts(), merge_commit_sha: merged });
       break;
     }
   }
-  saveFixture(s);
+  await saveFixture(s);
   return { ok: true };
 });

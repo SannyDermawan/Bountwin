@@ -9,6 +9,6 @@ export const POST = handle(async (req: Request) => {
   const { as } = await body<{ as: keyof typeof FIXTURE_USERS }>(req);
   const gh = FIXTURE_USERS[as];
   if (!gh) throw new HttpError(400, "Unknown demo persona");
-  await createSession(upsertUser(gh, null));
+  await createSession(await upsertUser(gh, null));
   return { login: gh.login };
 });

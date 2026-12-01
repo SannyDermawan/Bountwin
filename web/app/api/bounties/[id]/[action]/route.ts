@@ -13,7 +13,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   const b = await body<Record<string, unknown>>(req);
   switch (action) {
     case "accept":
-      acceptTerms(u, id, Number(b.version));
+      await acceptTerms(u, id, Number(b.version));
       return { ok: true };
     case "fund":
       return prepareFund(u, id, Number(b.version));
@@ -34,7 +34,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
       if (b.kind !== "review" && b.kind !== "developer") throw new HttpError(400, "Unknown payout");
       return prepareRelease(u, id, b.kind);
     case "tx":
-      recordTx(u, id, b.kind as TxKind, String(b.hash));
+      await recordTx(u, id, b.kind as TxKind, String(b.hash));
       return { ok: true };
     case "sync":
       return loadBounty(id, u);

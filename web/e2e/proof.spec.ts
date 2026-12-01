@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Pay on CI proof, end to end through the UI. The reviewer is the reference AI agent (agent/reviewer.mjs),
 // which calls a real LLM (API_KEY_GROQ in the root .env), so this test needs network access.
-const ORIGIN = { origin: "http://localhost:3000" };
+const ORIGIN = { origin: process.env.E2E_BASE_URL ?? "http://localhost:3000" };
 const AGENT = process.env.E2E_AGENT_ADDRESS ?? "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65";
 const DEV = process.env.E2E_DEVELOPER ?? "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
 const TOTAL = Number(process.env.E2E_TOTAL ?? "100");
@@ -54,7 +54,10 @@ test("pay on CI proof: the AI agent is paid for reproducing the bug, the develop
   await expect(page.getByRole("region", { name: "CI proof" })).toContainText("999 !== 1000");
 
   // Developer fixes it, keeping the agent's test; the maintainer merges; the same test passes on the merge commit.
-  await page.getByRole("button", { name: /Open fix PR/ }).click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/dev/fixture") && !!r.request().postData()?.includes("openPull")),
+    page.getByRole("button", { name: /Open fix PR/ }).click(),
+  ]);
   const state = await (await page.request.post("/api/dev/fixture", { data: { action: "state" }, headers: ORIGIN })).json();
   const fixPr = state.pulls.filter((p: { user: { login: string } }) => p.user.login === "andi-dev").at(-1).number;
   await as(page, /Andi/);

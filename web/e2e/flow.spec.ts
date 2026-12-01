@@ -31,9 +31,9 @@ test("main demo: fund, pay reviewer 20% while 80% stays locked, then pay develop
   await page.goto("/app");
   await as(page, /Maya/);
 
-  const { number } = await (await page.request.post("/api/dev/fixture", { data: { action: "newIssue", title: "E2E rounding bug" }, headers: { origin: "http://localhost:3000" } })).json();
+  const { number } = await (await page.request.post("/api/dev/fixture", { data: { action: "newIssue", title: "E2E rounding bug" }, headers: { origin: process.env.E2E_BASE_URL ?? "http://localhost:3000" } })).json();
   const draft = await page.request.post("/api/bounties", {
-    headers: { origin: "http://localhost:3000" },
+    headers: { origin: process.env.E2E_BASE_URL ?? "http://localhost:3000" },
     data: {
       repo: "bountwin-labs/ledger-kit", issueNo: number, title: "E2E bounty", acceptanceCriteria: "Totals match.", baseBranch: "main",
       developerLogin: "andi-dev", developerAddress: DEV, reviewerLogin: "budi-review", reviewerAddress: REV,
@@ -56,8 +56,8 @@ test("main demo: fund, pay reviewer 20% while 80% stays locked, then pay develop
   await page.getByRole("button", { name: /Sign and fund/ }).click();
   await expect(page.getByText("Funding: confirmed")).toBeVisible({ timeout: 60_000 });
 
-  const post = (data: object) => page.request.post("/api/dev/fixture", { data: { bountyId: id, ...data }, headers: { origin: "http://localhost:3000" } }).then((r) => r.json());
-  const authed = (path: string, data: object) => page.request.post(path, { data, headers: { origin: "http://localhost:3000" } });
+  const post = (data: object) => page.request.post("/api/dev/fixture", { data: { bountyId: id, ...data }, headers: { origin: process.env.E2E_BASE_URL ?? "http://localhost:3000" } }).then((r) => r.json());
+  const authed = (path: string, data: object) => page.request.post(path, { data, headers: { origin: process.env.E2E_BASE_URL ?? "http://localhost:3000" } });
   const { number: pr } = await post({ action: "openPull" });
   await authed("/api/auth/demo", { as: "developer" });
   expect((await authed(`/api/bounties/${id}/pr`, { number: pr })).ok()).toBeTruthy();

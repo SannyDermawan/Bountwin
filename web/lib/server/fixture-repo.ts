@@ -55,57 +55,57 @@ type Store = { main: string; seq: number; commits: Record<string, Record<string,
 
 const shaOf = (n: number) => createHash("sha1").update(`ledger-kit:${n}`).digest("hex");
 
-function load(): Store {
-  const row = one<{ value: string }>("SELECT value FROM kv WHERE key = 'fixture_repo'");
+async function load(): Promise<Store> {
+  const row = await one<{ value: string }>("SELECT value FROM kv WHERE key = 'fixture_repo'");
   if (row) return JSON.parse(row.value);
   const main = shaOf(1);
   const s: Store = { main, seq: 1, commits: { [main]: BASE_FILES } };
-  save(s);
+  await save(s);
   return s;
 }
-function save(s: Store) {
-  run("INSERT INTO kv (key, value) VALUES ('fixture_repo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(s));
+async function save(s: Store) {
+  await run("INSERT INTO kv (key, value) VALUES ('fixture_repo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(s));
 }
 
-export const mainSha = () => load().main;
-export const filesAt = (sha: string): Record<string, string> | null => load().commits[sha] ?? null;
+export const mainSha = async () => (await load()).main;
+export const filesAt = async (sha: string): Promise<Record<string, string> | null> => (await load()).commits[sha] ?? null;
 
 /** New commit = parent's files plus `changes`. Returns its sha. */
-export function commit(parent: string, changes: Record<string, string>): string {
-  const s = load();
+export async function commit(parent: string, changes: Record<string, string>): Promise<string> {
+  const s = await load();
   const base = s.commits[parent];
   if (!base) throw new Error(`Unknown fixture commit ${parent}`);
   const sha = shaOf(++s.seq);
   s.commits[sha] = { ...base, ...changes };
-  save(s);
+  await save(s);
   return sha;
 }
 
 /** Merge a PR head into main: the merge commit carries the head's files and becomes main. */
-export function mergeInto(head: string): string {
-  const s = load();
+export async function mergeInto(head: string): Promise<string> {
+  const s = await load();
   const files = s.commits[head];
   if (!files) throw new Error(`Unknown fixture commit ${head}`);
   const sha = shaOf(++s.seq);
   s.commits[sha] = { ...files };
   s.main = sha;
-  save(s);
+  await save(s);
   return sha;
 }
 
 /** Paths whose content differs between two commits (what a PR "changed"). */
-export function changedFiles(base: string, head: string): string[] {
-  const a = filesAt(base) ?? {};
-  const b = filesAt(head) ?? {};
+export async function changedFiles(base: string, head: string): Promise<string[]> {
+  const a = (await filesAt(base)) ?? {};
+  const b = (await filesAt(head)) ?? {};
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((p) => a[p] !== b[p]).sort();
 }
 
 /** Reset main to the original buggy codebase (a regression). Used when the demo opens a new issue. */
-export function regressMain(): string {
-  const s = load();
+export async function regressMain(): Promise<string> {
+  const s = await load();
   const sha = shaOf(++s.seq);
   s.commits[sha] = { ...BASE_FILES }; // back to the original code: no fix, no tests from earlier demos
   s.main = sha;
-  save(s);
+  await save(s);
   return sha;
 }

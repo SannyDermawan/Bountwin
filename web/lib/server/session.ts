@@ -20,7 +20,7 @@ export const randomId = (bytes = 24) => randomBytes(bytes).toString("base64url")
 
 export async function createSession(userId: number) {
   const id = randomId(32);
-  run("INSERT INTO sessions (id, user_id, expires_at) VALUES (?,?,?)", id, userId, now() + SESSION_TTL);
+  await run("INSERT INTO sessions (id, user_id, expires_at) VALUES (?,?,?)", id, userId, now() + SESSION_TTL);
   (await cookies()).set(SESSION_COOKIE, id, {
     httpOnly: true,
     sameSite: "lax",
@@ -33,14 +33,14 @@ export async function createSession(userId: number) {
 export async function destroySession() {
   const jar = await cookies();
   const id = jar.get(SESSION_COOKIE)?.value;
-  if (id) run("DELETE FROM sessions WHERE id = ?", id);
+  if (id) await run("DELETE FROM sessions WHERE id = ?", id);
   jar.delete(SESSION_COOKIE);
 }
 
 export async function getUser(): Promise<SessionUser | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
-  const u = one<SessionUser>(
+  const u = await one<SessionUser>(
     `SELECT u.id, u.github_id, u.login, u.avatar_url, u.access_token, w.address AS wallet
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN wallet_bindings w ON w.user_id = u.id AND w.chain_id = ?
@@ -52,8 +52,8 @@ export async function getUser(): Promise<SessionUser | null> {
   return u ?? null;
 }
 
-export function upsertUser(gh: { id: number; login: string; avatar_url: string }, token: string | null) {
-  run(
+export async function upsertUser(gh: { id: number; login: string; avatar_url: string }, token: string | null) {
+  await run(
     `INSERT INTO users (github_id, login, avatar_url, access_token, created_at) VALUES (?,?,?,?,?)
      ON CONFLICT(github_id) DO UPDATE SET login = excluded.login, avatar_url = excluded.avatar_url,
        access_token = COALESCE(excluded.access_token, users.access_token)`,
@@ -63,7 +63,7 @@ export function upsertUser(gh: { id: number; login: string; avatar_url: string }
     token,
     now(),
   );
-  return one<{ id: number }>("SELECT id FROM users WHERE github_id = ?", gh.id)!.id;
+  return (await one<{ id: number }>("SELECT id FROM users WHERE github_id = ?", gh.id))!.id;
 }
 
 export class HttpError extends Error {

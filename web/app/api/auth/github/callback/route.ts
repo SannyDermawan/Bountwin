@@ -30,6 +30,6 @@ export async function GET(req: Request) {
   });
   if (!userRes.ok) return fail("Could not read your GitHub profile");
   const gh = (await userRes.json()) as { id: number; login: string; avatar_url: string };
-  await createSession(upsertUser(gh, token.access_token));
+  await createSession(await upsertUser(gh, token.access_token));
   return NextResponse.redirect(new URL("/app", url));
 }
