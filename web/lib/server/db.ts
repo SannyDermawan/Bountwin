@@ -189,7 +189,8 @@ const MIGRATIONS: string[] = [
 function connect(): Client {
   const url = process.env.TURSO_DATABASE_URL;
   if (url) return createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
-  const dir = path.resolve(process.env.DATA_DIR ?? ".data");
+  // Local development only; the ignore hint keeps Turbopack from tracing the whole project into the server bundle.
+  const dir = path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR ?? ".data");
   mkdirSync(dir, { recursive: true });
   const rel = path.relative(process.cwd(), path.join(dir, "bountwin.db"));
   const file = path.isAbsolute(rel) ? "/" + path.join(dir, "bountwin.db") : rel;
