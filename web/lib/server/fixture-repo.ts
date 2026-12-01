@@ -100,11 +100,11 @@ export function changedFiles(base: string, head: string): string[] {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((p) => a[p] !== b[p]).sort();
 }
 
-/** A regression lands on main: the buggy invoice code comes back. Used when the demo opens a new issue. */
+/** Reset main to the original buggy codebase (a regression). Used when the demo opens a new issue. */
 export function regressMain(): string {
   const s = load();
   const sha = shaOf(++s.seq);
-  s.commits[sha] = { ...s.commits[s.main], "src/invoice.js": INVOICE_BUGGY };
+  s.commits[sha] = { ...BASE_FILES }; // back to the original code: no fix, no tests from earlier demos
   s.main = sha;
   save(s);
   return sha;

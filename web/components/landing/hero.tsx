@@ -16,7 +16,7 @@ export function Hero() {
           Two payouts.
         </h1>
         <p className="rc-fade-up-late mx-auto mt-6 max-w-[34rem] text-lg font-medium leading-snug text-white [text-shadow:0_2px_12px_rgb(0_0_0/0.55)]">
-          Fund a GitHub issue once and split it in two. An accepted review pays the reviewer; a merged, confirmed fix pays the developer.
+          Fund a GitHub issue once and split it in two. Whoever proves the bug with a failing test is paid, person or AI agent. The fix is paid when that same test passes.
         </p>
       </div>
       <div className="rc-fade-up-later mt-10 flex flex-col items-center gap-3">

@@ -10,19 +10,19 @@ import { Stripes } from "./stripes";
 type State = "ok" | "fail" | "wait";
 type CheckRow = { name: string; ok: string };
 const CHECKS: CheckRow[] = [
-  { name: "Author", ok: "@andi-dev, GitHub id 9002, as named in the terms" },
+  { name: "Author", ok: "@repro-agent, GitHub id 9004, the reviewer named in the terms" },
   { name: "Repository and base branch", ok: "bountwin-labs/ledger-kit → main" },
-  { name: "Issue reference", ok: "PR body says Fixes #42" },
-  { name: "Review commit", ok: "Review written on 3f9c2a1, the current PR head" },
-  { name: "Merge", ok: "Merged into main as a41d07e" },
+  { name: "Changed files", ok: "Only tests/invoice-jpy.test.js" },
+  { name: "Reproduction", ok: "Fails with 999 !== 1000 on bfe8d50; every other test passes" },
+  { name: "Fix", ok: "Same test file passes on the merge commit d1b300d" },
 ];
 
 type Scenario = { label: string; rows: Record<number, [State, string]>; verdict: [State, string] };
 const SCENARIOS: Scenario[] = [
-  { label: "Valid PR", rows: {}, verdict: ["ok", "Both payouts can be prepared. The maintainer signs each one"] },
-  { label: "Wrong branch", rows: { 1: ["fail", 'Targets "develop", the terms say main'] }, verdict: ["fail", "Rejected before anything is linked. Field: branch"] },
-  { label: "Stale review", rows: { 3: ["fail", "PR head moved to 8be41d0 after the review"] }, verdict: ["wait", "Reviewer payout held until a review on the new commit"] },
-  { label: "Not merged", rows: { 4: ["wait", "Open, waiting for the maintainer to merge"] }, verdict: ["wait", "Developer share stays locked in escrow"] },
+  { label: "Valid proof", rows: {}, verdict: ["ok", "Attested and relayed: the agent and the developer are paid"] },
+  { label: "Wrong failure", rows: { 3: ["fail", 'Fails with "1000 !== 999", the terms say "999 !== 1000"'] }, verdict: ["fail", "Rejected with the CI message. The agent retries"] },
+  { label: "Extra changes", rows: { 2: ["fail", "Also edits src/invoice.js"] }, verdict: ["fail", "A reproduction may only add the agreed test"] },
+  { label: "Not merged", rows: { 4: ["wait", "Fix PR open, CI waits for the merge commit"] }, verdict: ["wait", "Reviewer paid; developer share stays locked"] },
 ];
 
 const STATE_ICON: Record<State, ReactNode> = {
@@ -46,9 +46,9 @@ export function Checks() {
         <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
           <ShieldCheck size={14} aria-hidden /> GitHub checks
         </p>
-        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Five checks before any payout</h2>
+        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Five checks, then the money moves</h2>
         <p className="mt-4 max-w-sm text-base leading-relaxed text-white/55">
-          Bountwin reads the pull request and the review from GitHub, then prepares the transaction. If a check fails, the field is named and nothing is signed.
+          Bountwin reads the pull request from GitHub and the result from CI. When every check passes the attestor signs and the payout is relayed. When one fails, the exact reason goes back to the worker.
         </p>
         <div role="tablist" aria-label="Example pull requests" className="mt-8 inline-flex max-w-full flex-wrap gap-1 rounded-[10px] bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.06]">
           {SCENARIOS.map((x, i) => (
@@ -71,9 +71,9 @@ export function Checks() {
             {n === 0 ? <GitMerge size={15} /> : <GitPullRequest size={15} />}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-text">Fix JPY rounding in CSV export #57</p>
+            <p className="truncate text-sm text-text">Reproduce #42: JPY total rounds once, not per line #71</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-faint">
-              <Avatar login="andi-dev" size={14} /> andi-dev wants to merge into <span className="font-mono text-muted">{n === 1 ? "develop" : "main"}</span>
+              <Avatar login="repro-agent" size={14} /> repro-agent (AI agent) wants to merge into <span className="font-mono text-muted">main</span>
             </p>
           </div>
           <span className="num text-xs text-faint">{failing ? `${CHECKS.length - failing} of ${CHECKS.length} passed` : "All passed"}</span>
@@ -105,8 +105,8 @@ export function Checks() {
 
 /* ------------------------------------------------------------ Proof: the public bounty page, in miniature */
 const EVENTS: { what: string; amount: string; tx: string; when: string }[] = [
-  { what: "Funded by @maya-maintainer", amount: "100.00", tx: "0xe172…d744", when: "Dec 3, 09:12" },
-  { what: "Review paid to @budi-review", amount: "20.00", tx: "0xd6f9…d818", when: "Dec 4, 15:40" },
+  { what: "Funded by @maya-maintainer with one permit", amount: "100.00", tx: "0x5674…34e4", when: "Dec 3, 09:12" },
+  { what: "Reproduction attested, paid to @repro-agent", amount: "20.00", tx: "0x6dba…6d97", when: "Dec 3, 09:13" },
 ];
 
 function ShareRow({ login, role, amount, status }: { login: string; role: string; amount: string; status: ReactNode }) {
@@ -165,7 +165,7 @@ export function Proof() {
           </div>
 
           <div className="mt-4 divide-y divide-line border-t border-line">
-            <ShareRow login="budi-review" role="Reviewer · Changes requested" amount="20.00" status={<Pill tone="mint" icon={<Check size={12} aria-hidden />}>Paid</Pill>} />
+            <ShareRow login="repro-agent" role="AI reviewer · Bug reproduced by CI" amount="20.00" status={<Pill tone="mint" icon={<Check size={12} aria-hidden />}>Paid</Pill>} />
             <ShareRow login="andi-dev" role="Developer · PR #57 open" amount="80.00" status={<Pill tone="neutral" icon={<Lock size={12} aria-hidden />}>Locked</Pill>} />
           </div>
         </div>
@@ -209,17 +209,17 @@ export function Proof() {
 /* ------------------------------------------------------------ Contract: the source, as a file */
 type Tok = [string, "kw" | "fn" | "arg" | "cm" | "p"];
 const SRC: Tok[][] = [
-  [["// SPDX-License-Identifier: MIT · solc 0.8.28 · tUSD8, 6 decimals", "cm"]],
+  [["// SPDX-License-Identifier: MIT · solc 0.8.28 · EVM shanghai · tUSD8", "cm"]],
   [["contract", "kw"], [" BountwinEscrow ", "fn"], ["{", "p"]],
+  [["  // one permit signature: locks the total, recipients, amounts, expiry, attestor", "cm"]],
+  [["  function", "kw"], [" fundWithPermit", "fn"], ["(id, terms, deadline, v, r, s)", "arg"]],
   [],
-  [["  // locks the total, fixes both recipients, amounts and expiry", "cm"]],
-  [["  function", "kw"], [" fund", "fn"], ["(id, termsHash, developer, reviewer,", "arg"]],
-  [["                total, reviewerBps, expiresAt)", "arg"]],
+  [["  // attestor's EIP-712 proof · anyone submits · stored recipient · once", "cm"]],
+  [["  function", "kw"], [" releaseWithAttestation", "fn"], ["(id, kind, evidence,", "arg"]],
+  [["                                  deadline, signature)", "arg"]],
   [],
-  [["  // funder only · once · before expiresAt · to the stored reviewer", "cm"]],
+  [["  // or the funder approves by hand · once · before expiresAt", "cm"]],
   [["  function", "kw"], [" releaseReview", "fn"], ["(id, evidenceHash)", "arg"]],
-  [],
-  [["  // funder only · once · before expiresAt · to the stored developer", "cm"]],
   [["  function", "kw"], [" releaseDeveloper", "fn"], ["(id, mergeEvidenceHash)", "arg"]],
   [],
   [["  // anyone · at or after expiresAt · unpaid shares go to the funder", "cm"]],
@@ -239,14 +239,15 @@ export function ContractSection() {
         <p className="flex items-center gap-2 text-[0.8125rem] text-mint">
           <FileCode2 size={14} aria-hidden /> The contract
         </p>
-        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Four functions, no admin</h2>
+        <h2 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-white sm:text-[2.25rem]">Paid on proof, never by an admin</h2>
         <p className="mt-4 max-w-sm text-base leading-relaxed text-white/55">
-          One Solidity escrow on QDay Aevum holds the tUSD8. There is no owner key and no withdrawal path, so a share can only go to the address both sides accepted, or back to the funder.
+          One Solidity escrow on QDay Aevum holds the tUSD8. A share moves only on a signature from the attestor both sides accepted, or the funder’s own approval, and only to the address in the terms. No owner key, no withdrawal path.
         </p>
         <dl className="mt-8 grid max-w-sm gap-px overflow-hidden rounded-xl bg-line text-[0.8125rem] ring-1 ring-inset ring-line">
           {[
-            ["Token handling", "SafeERC20, fee-on-transfer rejected"],
-            ["Reentrancy", "Guarded, checks then transfers"],
+            ["Attestation", "EIP-712, attestor fixed at funding"],
+            ["Attestor", "Never a recipient, holds no funds"],
+            ["Token handling", "Permit, SafeERC20, no fee tokens"],
             ["Invariant", "funded = paid + locked + refunded"],
           ].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-4 bg-bg px-4 py-3">
@@ -291,10 +292,11 @@ export function ContractSection() {
 
 /* ------------------------------------------------------------ FAQ (only what the sections above don't say) */
 const FAQ = [
-  { q: "Who approves a payout?", a: "The maintainer who funded the bounty. Bountwin checks GitHub and prepares the transaction, but money only moves when the maintainer signs it. Merging a PR on its own does nothing on-chain." },
-  { q: "Why pay the reviewer before the code is done?", a: "A careful review that finds a bug is useful work. The maintainer can accept a Request changes review and pay the reviewer share while the developer share stays locked." },
-  { q: "Can the contract check GitHub itself?", a: "No. A smart contract cannot read GitHub. It stores the hash of the evidence the maintainer approved and enforces who can be paid, how much, once, and before expiry. That trust boundary is shown on every bounty page." },
-  { q: "Can the terms change after funding?", a: "While the bounty is a draft the maintainer can edit it, and every edit resets both acceptances. Once funded, recipients, amounts and expiry are fixed in the escrow." },
+  { q: "Who decides that a payout is earned?", a: "The tests do. The terms name one test, the failure that proves the bug, and an attestor. The reviewer is paid when CI shows that test failing as agreed; the developer when the same test file passes on the merge commit. The attestor only signs what CI showed. A maintainer can also choose to approve each payout by hand." },
+  { q: "Can an AI agent be the reviewer?", a: "Yes. An agent has its own GitHub account and wallet, accepts the terms, and is paid on exactly the same evidence as a person. The open-source reference agent writes the reproduction test with an LLM, opens the PR, and retries when CI rejects it." },
+  { q: "Why pay the reviewer before the code is done?", a: "Proving a bug with a test that fails for the right reason is useful work on its own, and it is the same test that later proves the fix. So the reviewer share is released as soon as the reproduction is verified, while the developer share stays locked." },
+  { q: "What if the attestor signs something false?", a: "It can only release a share that is still locked, to the recipient both sides accepted, before expiry, once. It can never be a recipient itself. Every proof links to the PR, the commit and the CI run, so anyone can check it, and maintainers can choose their own attestor." },
+  { q: "Can the terms change after funding?", a: "While the bounty is a draft the maintainer can edit it, and every edit resets both acceptances. Once funded, recipients, amounts, the test spec, the attestor and the expiry are fixed in the escrow." },
   { q: "Is this real money?", a: "No. Bountwin runs on the QDay Aevum testnet (chain 44005) with the tUSD8 test stablecoin. Gas is paid in tQDAY from the official faucet." },
 ];
 

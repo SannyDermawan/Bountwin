@@ -48,6 +48,12 @@ if (bountyId) {
   await page.goto(`${BASE}/app/bounties/${bountyId}`, { waitUntil: "networkidle" });
   await wait(2500);
   await page.screenshot({ path: path.join(OUT, "bounty.png"), fullPage: false });
+  const proof = page.getByRole("region", { name: "CI proof" });
+  if (await proof.count()) {
+    await proof.scrollIntoViewIfNeeded();
+    await wait(600);
+    await proof.screenshot({ path: path.join(OUT, "proof.png") });
+  }
 }
 
 await browser.close();

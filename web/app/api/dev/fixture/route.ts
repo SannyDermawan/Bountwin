@@ -40,6 +40,8 @@ export const POST = handle(async (req: Request) => {
   const pulls = s.pulls.filter((p) => p.repo_id === b.repo_id);
   const pull = pulls.at(-1);
   const sha = () => fakeSha(++s.seq);
+  // PR numbers only go up, like on GitHub, so a number always identifies one pull request.
+  const nextPrNumber = () => Math.max(56, ...s.pulls.filter((p) => p.repo_id === repo.id).map((p) => p.number)) + 1;
   const proofMode = b.payout_mode === "proof" && !!b.test_path;
   const ts = () => new Date().toISOString();
 
@@ -63,7 +65,7 @@ export const POST = handle(async (req: Request) => {
         saveFixture(s);
         return { number: pr.number, sha: head };
       }
-      const number = 50 + s.seq++ % 40 + pulls.length;
+      const number = nextPrNumber();
       const author = s.users.find((u) => u.id === me.github_id)!;
       s.pulls.push({
         repo_id: repo.id,
@@ -82,7 +84,7 @@ export const POST = handle(async (req: Request) => {
       return { number, sha: head };
     }
     case "openPull": {
-      const number = 50 + s.seq++ % 40 + pulls.length;
+      const number = nextPrNumber();
       const dev = s.users.find((u) => u.id === b.developer_github_id) ?? FIXTURE_USERS.developer;
       // The fix keeps the reviewer's test file byte for byte; CI must run that exact test on the merge commit.
       const fixCommit = () => {

@@ -16,7 +16,8 @@
   </p>
   <p>
     <img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity_0.8.28-363636?style=for-the-badge&logo=solidity&logoColor=white">
-    <img alt="Foundry 17 tests" src="https://img.shields.io/badge/Foundry_17_tests-F2682D?style=for-the-badge">
+    <img alt="Foundry 26 tests" src="https://img.shields.io/badge/Foundry_26_tests-F2682D?style=for-the-badge">
+    <img alt="AI reviewer agent" src="https://img.shields.io/badge/AI_agent-Groq-1E1E1E?style=for-the-badge">
     <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white">
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
     <img alt="viem" src="https://img.shields.io/badge/viem-1E1E1E?style=for-the-badge">
@@ -30,9 +31,9 @@
 
 <img src="docs/readme/demo.gif" alt="Walkthrough in the real app screens: sign in and link a wallet, create a bounty, both contributors accept, fund the escrow, pay the reviewer, merge and pay the developer" width="100%">
 
-| Live on QDay Aevum | Tested | Pays the review, not only the fix |
+| Live on QDay Aevum | Tested | Pays people and AI agents on proof |
 |---|---|---|
-| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716?tab=contract), source verified on the explorer, holds the official tUSD8; one bounty was settled end to end on chain ([proof](#on-chain-proof)) | 17 Foundry tests including a fuzzed invariant, unit tests for money and terms hashing, and Playwright E2E for the full three-role flow | A careful review that asks for changes is paid while the developer's share stays locked until the PR merges |
+| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716?tab=contract), source verified, holds the official tUSD8; one bounty settled end to end with an AI reviewer agent ([proof](#on-chain-proof)) | 26 Foundry tests (fuzzed invariant, attestation replay, wrong signer, permit front-run), unit tests, and Playwright E2E that runs the real agent | Whoever proves the bug with a failing test is paid before the fix exists; the developer when the same test passes after the merge |
 
 Open-source bounties pay one person for "the fix". The review that found the bug, or proved the fix works, is unpaid, so reviewers stop showing up. Bountwin splits one bounty into two shares held by a single escrow contract. The maintainer funds it once, GitHub supplies the evidence, and the maintainer signs each payout from their own wallet. Every bounty gets a public page anyone can open.
 
@@ -157,10 +158,12 @@ Escrow v2 on Aevum, one 1.00 tUSD8 bounty end to end with three separate wallets
 
 Agent wallet [`0x5732…1716`](https://explorer-test.qday.info/address/0x57321FD67845Dd1cBdb2ac10CaF62cfD572F1716) received 0.20 tUSD8, escrow holds 0.00. Earlier deployments (manual-approval v1) are kept in [`deployments/`](deployments/).
 
-| The settled bounty on Aevum | Explore |
+| The settled bounty on Aevum | Its CI proof |
 |---|---|
-| <img src="docs/readme/bounty.jpg" alt="Public bounty page on QDay Aevum: 1.00 tUSD8 funded, reviewer and developer both paid, with payout transaction links" width="100%"> | <img src="docs/readme/explore.jpg" alt="Explore page listing bounties with each share and its status" width="100%"> |
-| Read from the escrow: total, paid, remaining and refunded, plus each share with its payout transaction. | Every bounty, who gets paid for what, and how much is still locked. Read-only for visitors. |
+| <img src="docs/readme/bounty.jpg" alt="Public bounty page on QDay Aevum: 1.00 tUSD8 funded, the AI agent reviewer and the developer both paid" width="100%"> | <img src="docs/readme/proof.jpg" alt="CI proof panel: bug reproduced by an AI agent with 999 !== 1000, then the same test file passing on the merge commit, each with its evidence hash and relayed transaction" width="100%"> |
+| Read from the escrow: total, paid, remaining and refunded; the reviewer is labelled as an AI agent. | Each share's evidence: PR, commit, CI result, the sha256 of the test file (identical in both), the evidence hash and the relayed transaction. |
+
+This Aevum run used Bountwin's fixture GitHub, so CI ran in the local permission-sandboxed runner and the PR links point at the fixture repository. With live GitHub the same checks read the `bountwin-verify` check run from [`examples/demo-repo`](examples/demo-repo/README.md); that path is implemented but has not yet been run against a real repository.
 
 ## Trust model
 
@@ -187,12 +190,12 @@ To run the same flow against the deployed Aevum escrow with your own testnet wal
 
 | Suite | Command | Result |
 |---|---|---|
-| Contract, 1024 fuzz runs | `cd contracts && forge test` | 17 passed |
-| Unit: money, split, terms hash | `cd web && npm test` | 6 passed |
-| E2E: landing, 404, full three-role flow | `cd web && npm run e2e` | 3 passed |
+| Contract, 1024 fuzz runs | `cd contracts && forge test` | 26 passed |
+| Unit: money, split, terms hash incl. proof spec | `cd web && npm test` | 7 passed |
+| E2E: landing, 404, manual three-role flow, pay-on-proof flow with the real AI agent | `cd web && npm run e2e` | 4 passed |
 | Same E2E flow on QDay Aevum | see [proof](#on-chain-proof) | settled, 3 receipts |
 
-Contract tests cover funding validation, payouts in either order, rounding, expiry with partial refund, authorization, one-time payment, isolation between bounties, fee-on-transfer rejection and events. Gas medians: `fund` 179,755 · `releaseReview` 69,945 · `releaseDeveloper` 72,000 · `refundExpired` 47,333.
+Contract tests cover funding validation, attestation releases (wrong signer, swapped evidence, wrong share, replay, expired deadline, bounty expiry, attestor as recipient), permit funding and a front-run permit, payouts in either order, rounding, expiry with partial refund, authorization, one-time payment, isolation between bounties, fee-on-transfer rejection and events. Gas (Foundry, median of successful calls): `fund` 184,748 · `fundWithPermit` 190,360 · `releaseWithAttestation` about 80,000 · `releaseReview` 69,987 · `releaseDeveloper` 67,264 · `refundExpired` 47,333.
 
 ## Environment
 
