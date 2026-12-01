@@ -57,6 +57,13 @@ const MANIFESTS: Record<ChainKey, ChainManifest> = {
 
 export const chain = MANIFESTS[KEY];
 
+/** The public QDay Aevum deployment, linked from the site even when the app itself runs on a local chain. */
+export const AEVUM_DEPLOYMENT = {
+  explorer: "https://explorer-test.qday.info",
+  escrow: (KEY === "aevum" && MANIFESTS.aevum.escrow) || "0x4Bca0f1deb795f84CA23F475F3ffE39677a75716",
+  token: MANIFESTS.aevum.token.address,
+} as const;
+
 export const viemChain = defineChain({
   id: chain.id,
   name: chain.name,

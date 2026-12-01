@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { chain, explorerAddress, shortHex } from "@/lib/chain";
+import { AEVUM_DEPLOYMENT, chain, explorerAddress, shortHex } from "@/lib/chain";
 import { CopyButton, Github, Logo } from "./ui";
 
 /** Floating link to the source, bottom-right of the viewport. */
@@ -54,8 +54,8 @@ const COLUMNS: { title: string; links: L[] }[] = [
     title: "Developers",
     links: [
       { label: "Source code", href: repoUrl ?? null, ext: true },
-      { label: "Escrow contract", href: chain.escrow ? explorerAddress(chain.escrow) : null, ext: true },
-      { label: "tUSD8 token", href: explorerAddress(chain.token.address), ext: true },
+      { label: "Escrow contract", href: `${AEVUM_DEPLOYMENT.explorer}/address/${AEVUM_DEPLOYMENT.escrow}?tab=contract`, ext: true },
+      { label: "tUSD8 token", href: `${AEVUM_DEPLOYMENT.explorer}/address/${AEVUM_DEPLOYMENT.token}`, ext: true },
     ],
   },
 ];
