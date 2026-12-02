@@ -4,7 +4,8 @@ Bountwin is MIT licensed (see [LICENSE](LICENSE)). It was written from scratch f
 
 | Project | Used for | License |
 |---|---|---|
-| [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) 5.1 | `SafeERC20`, `ReentrancyGuard`, `IERC20` in the escrow | MIT |
+| [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) 5.1 | `SafeERC20`, `ReentrancyGuard`, `IERC20` in the escrow and the budget; `ERC721URIStorage` in the identity registry | MIT |
+| [ERC-8004 reference contracts](https://github.com/erc-8004/erc-8004-contracts) v2.0.0 (commit `b9e466c`) | `contracts/src/erc8004/IdentityRegistry.sol` and `ReputationRegistry.sol` are non-upgradeable ports of `IdentityRegistryUpgradeable` and `ReputationRegistryUpgradeable`: same function and event ABI, without the proxy, the owner and the upgrade path, without `setAgentWallet` and feedback responses | MIT |
 | [forge-std](https://github.com/foundry-rs/forge-std) | Contract tests and deploy script | MIT or Apache-2.0 |
 | [Foundry](https://github.com/foundry-rs/foundry) | Build, test, deploy, verify | MIT or Apache-2.0 |
 | [Next.js](https://github.com/vercel/next.js) and [React](https://github.com/facebook/react) | Web app | MIT |
