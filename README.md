@@ -174,12 +174,21 @@ Every receipt has `status 1`; the escrow holds 0.00 for this bounty. Nobody appr
 
 An earlier rehearsal ran the same flow on Aevum with Bountwin's built-in GitHub ([`0x567483fa…`](https://explorer-test.qday.info/tx/0x567483fa8fd3dbab02176d9550f7a16146bee0e9637a642287c95871e8c934e4), [`0x6dba0660…`](https://explorer-test.qday.info/tx/0x6dba0660cdbf6a517076f7482f06750f7f74dd256cd9b0f947554612d7d56d97), [`0x9f03700c…`](https://explorer-test.qday.info/tx/0x9f03700c5264a0074d515201759bc1745054075e17365663a2b57a52ba9d73c7)); it is shown on the site as a testnet rehearsal. Earlier deployments (manual-approval v1) are kept in [`deployments/`](deployments/).
 
-## Trust model
+## Safety, trust and controls
 
-- The contract **cannot read GitHub**. It stores the hash of the evidence the funder approved with each payout.
-- Only the funder can release. Each share pays once, only to the stored address, only before expiry.
-- There is no admin key and no withdrawal path. Fee-on-transfer tokens are rejected by checking the balance change.
-- Invariant per bounty, fuzz-tested: `funded = developerPaid + reviewerPaid + locked + refunded`.
+The contract **cannot read GitHub**. GitHub supplies the evidence, CI decides whether it holds, an attestor fixed at funding signs it, and the escrow pays only the recipients stored at funding. Invariant per bounty, fuzz-tested: `funded = developerPaid + reviewerPaid + locked + refunded`.
+
+| Threat | Where it can happen | Held on-chain by | Held off-chain by | Proven by |
+|---|---|---|---|---|
+| Prompt injection in an issue or comment | Anyone can write a public issue the agent reads | Nothing to hold: the escrow never sees text | The agent wraps every GitHub text in `<untrusted_*>` blocks the system prompt marks as data, strips control and bidi characters, caps the size and never puts keys or `.env` files in the prompt ([`agent/lib/prompt.mjs`](agent/lib/prompt.mjs)); a validator refuses any answer that is not exactly one file at the agreed test path or that uses processes, network, `process.env`, file writes or `eval` ([`agent/lib/guard.mjs`](agent/lib/guard.mjs)); the server accepts a reproduction PR only if it adds that one test file; CI, not the agent, decides | [`web/lib/agent-guard.test.ts`](web/lib/agent-guard.test.ts) (hostile issue fixture), [`web/e2e/safety.spec.ts`](web/e2e/safety.spec.ts) (real LLM reads a hostile issue and is still only paid for the agreed test) |
+| An agent changes production code | A reproduction PR that also edits `src/` | The developer share needs the same test file (same sha256) passing on the merge commit | [`proofs.ts`](web/lib/server/proofs.ts) refuses any diff other than `test_path` ([`proof-rules.ts`](web/lib/proof-rules.ts)) | [`web/lib/proof-rules.test.ts`](web/lib/proof-rules.test.ts), [`web/e2e/safety.spec.ts`](web/e2e/safety.spec.ts) |
+| The attestor key leaks | The server that signs CI results | The attestor can never be a recipient; it can only release a still-locked share, to the address stored at funding, once, before the bounty expires, before the signature's own deadline | Attestor key is server-only, never `NEXT_PUBLIC_*`; the relayer key is separate and only pays gas | `test_attestorCannotBeARecipientButCanBeTheFunder`, `test_attestationRejections`, `test_attestationStopsAtBountyExpiry`, `test_eachShareOnlyOnce` |
+| Replayed attestation | Anyone who saw a signature | EIP-712 over `(id, kind, evidenceHash, deadline)` with the escrow as verifying contract; a share is paid once | | `test_attestationRejections` (wrong signer, swapped evidence, wrong share, replay, expired deadline) |
+| The maintainer runs off with the money | After funding | No admin and no withdrawal path: money leaves only to the stored recipients, or back to the funder after expiry | | `test_onlyFunderReleases`, `test_partialRefundAfterReviewPaid`, `test_noReleaseAtOrAfterExpiry` |
+| Weird tokens (fee-on-transfer, rebasing) | Funding | The escrow checks its balance change (`TransferMismatch`) | | `test_rejectsFeeOnTransferToken` |
+| Fake GitHub evidence | A forged PR, review or CI result | Only the hash of the evidence is stored | The server re-reads GitHub itself: author, repository, base branch, issue reference, commit, and the `bountwin-verify` check run created by the `github-actions` app on that exact commit | Code: [`proofs.ts`](web/lib/server/proofs.ts), [`ci.ts`](web/lib/server/ci.ts); exercised by [`web/e2e/proof.spec.ts`](web/e2e/proof.spec.ts) and the [real run](#on-chain-proof) |
+| Chain reorganisation | Indexer and receipts | | The indexer rewinds 12 blocks when a checkpoint's block hash changes; Pending becomes Paid only after a receipt | Code: [`indexer.ts`](web/lib/server/indexer.ts) (no dedicated automated test) |
+| Privacy | On-chain data | Only evidence hashes and addresses are stored, no personal data | | |
 
 ## Try it in two minutes
 
