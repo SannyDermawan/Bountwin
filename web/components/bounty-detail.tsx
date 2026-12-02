@@ -41,10 +41,16 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
     }
   }, [initial.id]);
 
-  // Re-read after sign-in changes so actions match the viewer's identity.
+  // The server already rendered this page for the signed-in viewer; re-read only when the identity or wallet
+  // differs from that render (sign-in, sign-out, wallet change), not on every mount.
+  const viewerLogin = me ? (me.user?.login ?? null) : undefined;
+  const viewerWallet = me ? (me.user?.wallet ?? null) : undefined;
   useEffect(() => {
+    if (viewerLogin === undefined) return;
+    if (viewerLogin === v.viewer.login && (viewerWallet ?? null)?.toLowerCase() === (v.viewer.wallet ?? null)?.toLowerCase()) return;
     void refresh();
-  }, [me?.user?.login, me?.user?.wallet, refresh]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compare against the last render, refresh on identity change only
+  }, [viewerLogin, viewerWallet, refresh]);
 
   const tx = useTx(v.id, refresh);
   const expiringSoon = v.phase === "active" && v.expiresAt - v.sync.at < 86400 * 2;

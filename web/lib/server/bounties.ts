@@ -547,7 +547,12 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
   let oc: OnchainBounty | null = null;
 
   const rehearsal = isRehearsal(b.repo_full_name);
-  if (opts.sync !== false && b.status !== "cancelled") {
+  // Both shares already paid or refunded on-chain: nothing on GitHub or the chain can change them, so skip the sync.
+  const known = sharesFromEvents(await eventsFor(b.funding_id));
+  const final = (x: ShareStatus) => x === "paid" || x === "refunded";
+  const done = b.status === "funded" && final(known.developer) && final(known.reviewer);
+  if (done) await reconcileTxs(id).catch(() => {});
+  if (opts.sync !== false && b.status !== "cancelled" && !done) {
     // Rehearsal records have no real repository to sync with; their chain state still refreshes.
     const [idx] = await Promise.all([indexEscrow(), rehearsal ? null : syncGithub(b, viewer?.access_token)]);
     if (!idx.ok) {
@@ -582,7 +587,7 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
 
   const acc = await accepted(id, b.version);
   const bothAccepted = acc.has("developer") && acc.has("reviewer");
-  const t = opts.sync === false ? now() : await chainNow();
+  const t = opts.sync === false || done ? now() : await chainNow();
   const phase = phaseOf(b, s, b.expires_at, bothAccepted, t);
   const total = BigInt(b.total_units);
   const { reviewer: revAmt, developer: devAmt } = splitAmount(total, b.reviewer_bps);
