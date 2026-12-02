@@ -15,7 +15,10 @@ import type { BountyView, FundArgs, ShareView } from "@/lib/types";
 import { WalletGate } from "./app-shell";
 import { PhasePill } from "./bounty-list";
 import { useApp } from "./providers";
-import { Amount, Avatar, Callout, CopyButton, Field, Hash as HashText, Pill, ago, cx, until, utc } from "./ui";
+import { Amount, Avatar, Callout, CopyButton, Field, Github, Hash as HashText, Pill, ago, cx, until, utc } from "./ui";
+
+// Rehearsal bounties ran on the built-in GitHub; their code lives in this repository as the demo repo.
+const DEMO_REPO_URL = `${process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/SannyDermawan/Bountwin"}/tree/main/examples/demo-repo`;
 
 /** Calendar date in UTC, so the server render and the browser agree. */
 const day = (ts: number) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -54,7 +57,7 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           <Link href="/app" className="hover:text-text">Explore</Link> <span aria-hidden>/</span>{" "}
           <span className="text-muted">{v.repo.fullName}</span>
         </nav>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-[2rem]">{v.title}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-muted">
@@ -66,6 +69,18 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <PhasePill phase={v.phase} />
+            <a
+              href={v.rehearsal ? DEMO_REPO_URL : v.issue.url}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-secondary btn-sm"
+              aria-label={v.rehearsal ? "View the demo repository on GitHub" : `View issue #${v.issue.number} on GitHub`}
+              title={v.rehearsal ? "This rehearsal used Bountwin's built-in GitHub. Its code is the demo repository." : `${v.repo.fullName}#${v.issue.number}`}
+            >
+              <Github size={14} aria-hidden />
+              <span>{v.rehearsal ? "View demo repo" : "View on GitHub"}</span>
+              <ArrowUpRight size={12} aria-hidden className="hidden text-faint sm:inline" />
+            </a>
             <button className="btn btn-secondary btn-sm" onClick={() => void refresh()} disabled={syncing} aria-label="Refresh from GitHub and chain" title="Refresh">
               <RefreshCw size={13} aria-hidden className={cx(syncing && "animate-spin")} />
               <span className="hidden sm:inline">{syncing ? "Updating" : "Refresh"}</span>
