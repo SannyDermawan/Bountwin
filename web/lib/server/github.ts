@@ -14,7 +14,7 @@ export type GhRepo = {
   html_url: string;
   permissions?: { admin?: boolean; maintain?: boolean; push?: boolean };
 };
-export type GhIssue = { number: number; title: string; html_url: string; state: string; pull_request?: unknown };
+export type GhIssue = { number: number; title: string; body?: string | null; html_url: string; state: string; pull_request?: unknown };
 export type GhPull = {
   number: number;
   title: string;

@@ -14,9 +14,9 @@ type Action =
   | { action: "merge"; bountyId: string }
   | { action: "state" }
   | { action: "files"; bountyId: string }
-  | { action: "openRepro"; bountyId: string; content: string }
+  | { action: "openRepro"; bountyId: string; content: string; alsoChange?: Record<string, string> }
   | { action: "updateRepro"; bountyId: string; number: number; content: string }
-  | { action: "newIssue"; title?: string };
+  | { action: "newIssue"; title?: string; body?: string };
 
 export const POST = handle(async (req: Request) => {
   await assertSameOrigin();
@@ -27,7 +27,10 @@ export const POST = handle(async (req: Request) => {
   if (a.action === "newIssue") {
     // Fresh open issue on ledger-kit so demos and E2E runs never collide with an existing bounty.
     const number = 100 + ++s.seq;
-    s.issues.push({ repo_id: 7001, number, title: a.title ?? `Demo issue ${number}`, state: "open", html_url: `https://github.com/bountwin-labs/ledger-kit/issues/${number}` });
+    s.issues.push({
+      repo_id: 7001, number, title: a.title ?? `Demo issue ${number}`, body: String(a.body ?? "").slice(0, 20_000), state: "open",
+      html_url: `https://github.com/bountwin-labs/ledger-kit/issues/${number}`,
+    });
     // Each demo issue starts from buggy code, even if an earlier demo merged the fix.
     await regressMain();
     await saveFixture(s);
@@ -50,7 +53,8 @@ export const POST = handle(async (req: Request) => {
       // What an agent can read from the repository: the default branch at its current commit.
       {
       const main = await mainSha();
-      return { commit: main, files: await filesAt(main) };
+      const issue = s.issues.find((i) => i.repo_id === b.repo_id && i.number === b.issue_no);
+      return { commit: main, files: await filesAt(main), issue: { title: issue?.title ?? b.issue_title, body: issue?.body ?? "" } };
     }
     case "openRepro":
     case "updateRepro": {
@@ -60,7 +64,10 @@ export const POST = handle(async (req: Request) => {
       if (!proofMode) throw new HttpError(409, "This bounty does not pay on CI proof");
       const content = String(a.content ?? "");
       if (!content.trim() || content.length > 20_000) throw new HttpError(400, "The test file is empty or too large");
-      const head = await commit(await mainSha(), { [b.test_path!]: content });
+      // alsoChange simulates a reproduction PR that touches more than the agreed test (for example after a
+      // prompt injection); the server must refuse it.
+      const extra = a.action === "openRepro" && a.alsoChange ? Object.fromEntries(Object.entries(a.alsoChange).map(([k, v]) => [String(k), String(v)])) : {};
+      const head = await commit(await mainSha(), { ...extra, [b.test_path!]: content });
       if (a.action === "updateRepro") {
         const pr = s.pulls.find((p) => p.repo_id === repo.id && p.number === a.number);
         if (!pr || pr.user.id !== me.github_id) throw new HttpError(404, "Reproduction PR not found");

@@ -18,6 +18,8 @@ import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { privateKeyToAccount } from "viem/accounts";
+import { validateTestOutput } from "./lib/guard.mjs";
+import { buildMessages } from "./lib/prompt.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 for (const f of [path.join(here, ".env"), path.join(here, "..", ".env")]) {
@@ -138,34 +140,19 @@ async function pickModel() {
 }
 
 async function writeTest(model, ctx, feedback) {
-  const system = [
-    "You are a meticulous QA engineer. You write exactly one test file that reproduces a reported bug.",
-    "Rules: use node:test and node:assert/strict (ESM imports). Import the code under test with a relative path from the test file.",
-    "Create exactly one test, with exactly the given test name. Assert the CORRECT expected behaviour with assert.strictEqual(actual, expected),",
-    "so that on the current buggy code the assertion fails with the given failure text. Do not modify or mock the code under test.",
-    'Answer with JSON only: {"content": "<the full test file>", "reasoning": "<one sentence>"}',
-  ].join("\n");
-  const user = [
-    `Repository: ${ctx.repo}  (default branch ${ctx.base})`,
-    `Issue #${ctx.issueNo}: ${ctx.issueTitle}`,
-    `Acceptance criteria: ${ctx.criteria}`,
-    `Test file to create: ${ctx.testPath}`,
-    `Exact test name: ${ctx.testName}`,
-    `On the current code the test must fail with a message containing: ${ctx.expectedFailure}`,
-    "",
-    "Repository files:",
-    ...Object.entries(ctx.files).map(([p, c]) => `--- ${p}\n${c}`),
-    ...(feedback ? ["", `Your previous attempt was rejected by CI: ${feedback}`, "Fix the test so CI shows exactly the agreed failure."] : []),
-  ].join("\n");
+  const messages = buildMessages(ctx, feedback);
   const res = await fetch(`${LLM_BASE}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${LLM_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ model, temperature: 0.1, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+    body: JSON.stringify({ model, temperature: 0.1, response_format: { type: "json_object" }, messages }),
   });
   if (!res.ok) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const out = JSON.parse((await res.json()).choices[0].message.content);
-  if (typeof out.content !== "string" || !out.content.includes(ctx.testName)) throw new Error("LLM answer is missing the test file or the exact test name");
-  return { content: out.content.endsWith("\n") ? out.content : out.content + "\n", reasoning: out.reasoning ?? "" };
+  // Nothing the model wrote is pushed before it passes the guard: one file, the agreed path, no forbidden code.
+  const check = validateTestOutput(out, { testPath: ctx.testPath, testName: ctx.testName });
+  if (!check.ok) throw Object.assign(new Error(`safety check refused the answer: ${check.reasons.join("; ")}`), { refused: true });
+  const content = check.file.content;
+  return { content: content.endsWith("\n") ? content : content + "\n", reasoning: String(out.reasoning ?? "").slice(0, 300) };
 }
 
 // ------------------------------------------------------------------ run
@@ -213,11 +200,15 @@ log("bounty", `${bounty.repo.fullName}#${bounty.issue.number} · reviewer share 
 const repoState = live
   ? await readRepoLive(bounty.repo.fullName, bounty.baseBranch)
   : await bw("/api/dev/fixture", { body: { action: "files", bountyId } });
+// The issue text is read as untrusted data: it reaches the model only inside an <untrusted_issue> block.
+const issueBody = live
+  ? ((await gh(`/repos/${bounty.repo.fullName}/issues/${bounty.issue.number}`).catch(() => null))?.body ?? "")
+  : (repoState.issue?.body ?? "");
 log("read", `${Object.keys(repoState.files).length} files at ${repoState.commit.slice(0, 7)}`);
 
 const model = await pickModel();
 const ctx = {
-  repo: bounty.repo.fullName, base: bounty.baseBranch, issueNo: bounty.issue.number, issueTitle: bounty.issue.title,
+  repo: bounty.repo.fullName, base: bounty.baseBranch, issueNo: bounty.issue.number, issueTitle: bounty.issue.title, issueBody,
   criteria: bounty.acceptanceCriteria, testPath: spec.testPath, testName: spec.testName, expectedFailure: spec.expectedFailure, files: repoState.files,
 };
 
@@ -230,7 +221,7 @@ for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     test = await writeTest(model, ctx, feedback);
   } catch (e) {
     feedback = e.message;
-    log("think", `no usable answer: ${feedback}`);
+    log(e.refused ? "refuse" : "think", e.refused ? `${feedback}. Nothing was pushed.` : `no usable answer: ${feedback}`);
     continue;
   }
   log("write", `${spec.testPath} (${test.content.split("\n").length} lines) · ${test.reasoning}`);

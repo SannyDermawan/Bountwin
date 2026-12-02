@@ -1,6 +1,7 @@
 import "server-only";
 import type { Hex } from "viem";
 import { chain } from "../chain";
+import { reproFilesProblem } from "../proof-rules";
 import { hashJson } from "../terms";
 import { attestorAddress, KIND, relayerAddress, relayRelease, signRelease } from "./attestor";
 import { checkPull, getRow, type BountyRow } from "./bounties";
@@ -114,8 +115,8 @@ export async function submitRepro(u: SessionUser, id: string, number: number) {
   if (p.base.ref !== b.base_branch) throw new HttpError(400, `PR targets "${p.base.ref}"; the terms require "${b.base_branch}"`, "branch");
   if (!referencesIssue(p, b.repo_full_name, b.issue_no)) throw new HttpError(400, `PR title or body must reference #${b.issue_no}`, "issue");
   const files = await listPullFiles(b.repo_full_name, number, u.access_token);
-  if (files.length !== 1 || files[0] !== b.test_path)
-    throw new HttpError(400, `A reproduction PR may only add ${b.test_path}. It changes: ${files.join(", ") || "nothing"}`, "files");
+  const filesProblem = reproFilesProblem(files, b.test_path!);
+  if (filesProblem) throw new HttpError(400, filesProblem, "files");
 
   const r = await ciReport(b.repo_full_name, p.head.sha, b.test_path!, b.test_name!, u.access_token);
   if (!r) throw new HttpError(409, `CI has not reported on ${p.head.sha.slice(0, 7)} yet. Wait for the bountwin-verify check, then submit again.`);

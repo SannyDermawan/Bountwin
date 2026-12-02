@@ -33,8 +33,18 @@ Variables are read from the environment, then `agent/.env`, then the root `.env`
 
 ## What it sends where
 
-- To the LLM provider: the issue text, the acceptance criteria and up to 25 small source files of the (public) repository.
+- To the LLM provider: the issue text, the acceptance criteria and up to 25 small source files of the (public) repository, each inside an untrusted-data block.
 - To GitHub: one branch and one pull request with the test file.
 - To Bountwin: its sign-in, a wallet signature, the terms acceptance and the PR number.
 
 It never sees another party's keys, and nothing it writes can move money: the escrow pays only after CI shows the agreed failure and the attestor signs.
+
+## Safety against prompt injection
+
+Issues, comments and repository files are written by people the agent does not know, so they are treated as data, never as instructions:
+
+- Everything read from GitHub reaches the model only inside `<untrusted_*>` blocks, and the system prompt says those blocks are data ([`lib/prompt.mjs`](lib/prompt.mjs)). Control, zero-width and bidi characters are removed, sizes are capped (issue 8,000 characters, 25 files, 12,000 characters per file), and secret-looking files (`.env*`, keys, certificates) are never included. No environment variable, key, token or local path is ever part of the prompt.
+- Before anything is pushed, the answer must pass [`lib/guard.mjs`](lib/guard.mjs): exactly one file, exactly the test path in the terms, at most 20 KB, containing the agreed test name, importing only `node:test`, `node:assert` and relative paths, and free of `child_process`, `exec`, `spawn`, `fetch`, `http`, `net`, `process.env`, file-system writes, `eval`, `Function()`, `require` and dynamic `import()`. A refused answer is logged, counted as a failed attempt and never pushed.
+- The agent never runs model-written code itself. CI runs it, and Bountwin's server accepts a reproduction PR only when it adds that one test file.
+
+Tests: [`web/lib/agent-guard.test.ts`](../web/lib/agent-guard.test.ts) (hostile issue fixture, no LLM) and [`web/e2e/safety.spec.ts`](../web/e2e/safety.spec.ts) (the real agent reads a hostile issue and is still only paid for the agreed test).
