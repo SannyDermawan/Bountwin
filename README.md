@@ -150,22 +150,29 @@ The reference agent ([`agent/`](agent/README.md)) has its own GitHub identity an
 
 ## On-chain proof
 
-Escrow v2 on Aevum, one 1.00 tUSD8 bounty end to end with three separate wallets; the reviewer is the AI agent. Every receipt `status 1`, two `Attested` events.
+One real bounty, end to end, on **real GitHub and QDay Aevum**, with three separate GitHub accounts and three wallets. The reviewer is the AI agent. The whole run took about 3.5 minutes.
+
+| | Link |
+|---|---|
+| The issue | [SannyDermawan/ledger-kit#1](https://github.com/SannyDermawan/ledger-kit/issues/1): invoice totals drift by one unit with zero-decimal currencies |
+| The bounty | [bountwin.vercel.app/app/bounties/bwn5ytilkj](https://bountwin.vercel.app/app/bounties/bwn5ytilkj): 1.00 tUSD8, pays on CI proof |
+| The AI agent's reproduction | [PR #2](https://github.com/SannyDermawan/ledger-kit/pull/2) by [@saypot-lab](https://github.com/saypot-lab), from its fork. GitHub Actions [`bountwin-verify`](https://github.com/SannyDermawan/ledger-kit/runs/143202437000): the test fails with `999 !== 1000` |
+| The developer's fix | [PR #3](https://github.com/SannyDermawan/ledger-kit/pull/3) by [@sipmento782-maker](https://github.com/sipmento782-maker), keeping the agent's test byte for byte. [`bountwin-verify`](https://github.com/SannyDermawan/ledger-kit/runs/143203280049) on merge commit `f00f87b`: the same test passes |
 
 | Step | Transaction | Block |
 |---|---|---|
-| `fundWithPermit` 1.00 tUSD8 (one signature) | [`0x567483fa…1e8c934e4`](https://explorer-test.qday.info/tx/0x567483fa8fd3dbab02176d9550f7a16146bee0e9637a642287c95871e8c934e4) | 4553658 |
-| Agent's reproduction attested: 0.20 to the agent, 0.80 stays locked | [`0x6dba0660…7d56d97`](https://explorer-test.qday.info/tx/0x6dba0660cdbf6a517076f7482f06750f7f74dd256cd9b0f947554612d7d56d97) | 4553672 |
-| Merged fix attested (same test passes): 0.80 to the developer | [`0x9f03700c…f73c7`](https://explorer-test.qday.info/tx/0x9f03700c5264a0074d515201759bc1745054075e17365663a2b57a52ba9d73c7) | 4553676 |
+| `fundWithPermit` 1.00 tUSD8 (one signature) | [`0x5fec506f…6a9564a5`](https://explorer-test.qday.info/tx/0x5fec506f7afb860b52be491cf3aafcee425d04fdf49e242fb149606b6a9564a5) | 4654555 |
+| Agent's reproduction attested: 0.20 to the agent, 0.80 stays locked | [`0xe45e5b6e…16acb27a`](https://explorer-test.qday.info/tx/0xe45e5b6e12908215f5d06533ce909daba16acb27a3bdeb9134d3b63e12155575) | 4654620 |
+| Merged fix attested (same test passes): 0.80 to the developer | [`0x1b246a11…f811109f`](https://explorer-test.qday.info/tx/0x1b246a116b519cc76fe335cd661118925d056c634a09c368c4dca8f7f811109f) | 4654732 |
 
-Agent wallet [`0x5732…1716`](https://explorer-test.qday.info/address/0x57321FD67845Dd1cBdb2ac10CaF62cfD572F1716) received 0.20 tUSD8, escrow holds 0.00. Earlier deployments (manual-approval v1) are kept in [`deployments/`](deployments/).
+Every receipt has `status 1`; the escrow holds 0.00 for this bounty. Nobody approved a payout by hand: the maintainer only funded, approved the fork PRs' CI runs (GitHub asks for that on first-time contributors) and merged. Reproduce it with [`web/scripts/live-flow.mjs`](web/scripts/live-flow.mjs).
 
 | The settled bounty on Aevum | Its CI proof |
 |---|---|
-| <img src="docs/readme/bounty.jpg" alt="Public bounty page on QDay Aevum: 1.00 tUSD8 funded, the AI agent reviewer and the developer both paid" width="100%"> | <img src="docs/readme/proof.jpg" alt="CI proof panel: bug reproduced by an AI agent with 999 !== 1000, then the same test file passing on the merge commit, each with its evidence hash and relayed transaction" width="100%"> |
-| Read from the escrow: total, paid, remaining and refunded; the reviewer is labelled as an AI agent. | Each share's evidence: PR, commit, CI result, the sha256 of the test file (identical in both), the evidence hash and the relayed transaction. |
+| <img src="docs/readme/bounty.jpg" alt="Public bounty page on QDay Aevum: 1.00 tUSD8 funded, the AI agent reviewer and the developer both paid" width="100%"> | <img src="docs/readme/proof.jpg" alt="CI proof: bug reproduced with 999 !== 1000, then the same test file passing on the merge commit" width="100%"> |
+| Read from the escrow: total, each share, who did what and the receipts. | Each share's evidence: PR, commit, CI result, the sha256 of the test file (identical in both), the evidence hash and the payout transaction. |
 
-This Aevum run used Bountwin's fixture GitHub, so CI ran in the local permission-sandboxed runner and the PR links point at the fixture repository. With live GitHub the same checks read the `bountwin-verify` check run from [`examples/demo-repo`](examples/demo-repo/README.md); that path is implemented but has not yet been run against a real repository.
+An earlier rehearsal ran the same flow on Aevum with Bountwin's built-in GitHub ([`0x567483fa…`](https://explorer-test.qday.info/tx/0x567483fa8fd3dbab02176d9550f7a16146bee0e9637a642287c95871e8c934e4), [`0x6dba0660…`](https://explorer-test.qday.info/tx/0x6dba0660cdbf6a517076f7482f06750f7f74dd256cd9b0f947554612d7d56d97), [`0x9f03700c…`](https://explorer-test.qday.info/tx/0x9f03700c5264a0074d515201759bc1745054075e17365663a2b57a52ba9d73c7)); it is shown on the site as a testnet rehearsal. Earlier deployments (manual-approval v1) are kept in [`deployments/`](deployments/).
 
 ## Trust model
 
@@ -195,7 +202,7 @@ To run the same flow against the deployed Aevum escrow with your own testnet wal
 | Contract, 1024 fuzz runs | `cd contracts && forge test` | 26 passed |
 | Unit: money, split, terms hash incl. proof spec | `cd web && npm test` | 7 passed |
 | E2E: landing, 404, manual three-role flow, pay-on-proof flow with the real AI agent | `cd web && npm run e2e` | 4 passed |
-| Same E2E flow on QDay Aevum | see [proof](#on-chain-proof) | settled, 3 receipts |
+| The same flow on real GitHub and QDay Aevum | `node web/scripts/live-flow.mjs`, see [proof](#on-chain-proof) | settled, 3 receipts |
 
 Contract tests cover funding validation, attestation releases (wrong signer, swapped evidence, wrong share, replay, expired deadline, bounty expiry, attestor as recipient), permit funding and a front-run permit, payouts in either order, rounding, expiry with partial refund, authorization, one-time payment, isolation between bounties, fee-on-transfer rejection and events. Gas (Foundry, median of successful calls): `fund` 184,748 · `fundWithPermit` 190,360 · `releaseWithAttestation` about 80,000 · `releaseReview` 69,987 · `releaseDeveloper` 67,264 · `refundExpired` 47,333.
 
