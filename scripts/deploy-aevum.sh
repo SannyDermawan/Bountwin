@@ -5,6 +5,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RPC=https://rpc-test.qday.info
 TOKEN=0x456569838f1d43009A91ebA4263147Afd7233483
+# The live escrow holds real bounties and the README's on-chain proof. Never replace it by accident.
+if [ -f "$ROOT/deployments/aevum.json" ] && [ "${FORCE_NEW_ESCROW:-}" != "1" ]; then
+  echo "deployments/aevum.json already records the live escrow. New contracts deploy next to it (see deploy-budget-aevum.sh)."
+  echo "Set FORCE_NEW_ESCROW=1 only if you really mean to deploy a second escrow."
+  exit 1
+fi
 # Testnet wallets live in the gitignored root .env (DEPLOYER_KEY=...)
 if [ -z "${DEPLOYER_KEY:-}" ] && [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
 : "${DEPLOYER_KEY:?Set DEPLOYER_KEY to a wallet funded with tQDAY from https://faucet.qday.info}"
