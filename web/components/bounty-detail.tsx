@@ -1,23 +1,24 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  ArrowUpRight, Bot, Check, CircleAlert, Clock3, ExternalLink, FileCheck2, FlaskConical, GitMerge, GitPullRequest, Hash as HashIcon, Hourglass,
-  History, Lock, MessageSquareCheck, Pencil, RefreshCw, ShieldAlert, Undo2, X,
+  ArrowUpRight, Bot, Check, ChevronDown, CircleAlert, Clock3, ExternalLink, FlaskConical, GitMerge, History, Lock, MessageSquareCheck, Pencil,
+  RefreshCw, Undo2, UserCheck, X,
 } from "lucide-react";
 import type { Hash } from "viem";
-import { chain, erc20Abi, escrowAbi, explorerTx, shortHex } from "@/lib/chain";
+import { chain, erc20Abi, escrowAbi, explorerTx, shortHex, type ShareStatus } from "@/lib/chain";
 import { ApiError, api } from "@/lib/client/api";
 import { useTx, type TxState } from "@/lib/client/use-tx";
 import { publicClient, signPermit } from "@/lib/client/wallet";
 import { formatAmount } from "@/lib/money";
-import type { BountyView, FundArgs, Role, ShareView } from "@/lib/types";
+import type { BountyView, FundArgs, ShareView } from "@/lib/types";
 import { WalletGate } from "./app-shell";
 import { PhasePill } from "./bounty-list";
 import { useApp } from "./providers";
-import { Amount, Avatar, Callout, CopyButton, Field, Hash as HashText, Pill, SharePill, ago, cx, until, utc } from "./ui";
+import { Amount, Avatar, Callout, CopyButton, Field, Hash as HashText, Pill, ago, cx, until, utc } from "./ui";
 
-const KIND_LABEL: Record<string, string> = { approve: "Allowance", fund: "Funding", releaseReview: "Review payout", releaseDeveloper: "Developer payout", refund: "Refund" };
+/** Calendar date in UTC, so the server render and the browser agree. */
+const day = (ts: number) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function BountyDetail({ initial }: { initial: BountyView }) {
   const [v, setV] = useState(initial);
@@ -39,230 +40,229 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
 
   // Re-read after sign-in changes so actions match the viewer's identity.
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [me?.user?.login, me?.user?.wallet, refresh]);
 
   const tx = useTx(v.id, refresh);
-  const roles = v.viewer.roles;
   const expiringSoon = v.phase === "active" && v.expiresAt - v.sync.at < 86400 * 2;
 
   return (
-    <div className="grid gap-8">
-      {/* ---------- header */}
-      <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {/* ---------- title */}
+      <header className="grid gap-3">
         <nav aria-label="Breadcrumb" className="text-[0.8125rem] text-faint">
           <Link href="/app" className="hover:text-text">Explore</Link> <span aria-hidden>/</span>{" "}
-          <span className="text-muted">{v.repo.fullName} #{v.issue.number}</span>
+          <span className="text-muted">{v.repo.fullName}</span>
         </nav>
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-[-0.02em] sm:text-[1.75rem]">{v.title}</h1>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-muted">
+            <h1 className="text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-[2rem]">{v.title}</h1>
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-muted">
               <GhLink v={v} href={v.issue.url} className="inline-flex items-center gap-1 hover:text-text" icon={<ArrowUpRight size={12} aria-hidden />}>
-                <HashIcon size={13} aria-hidden /> Issue {v.issue.number}: {v.issue.title}
+                <span title={v.issue.title}>Issue #{v.issue.number}</span>
               </GhLink>
-              <span>Maintainer @{v.maintainer.login}</span>
+              <span>Posted by @{v.maintainer.login}</span>
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <PhasePill phase={v.phase} />
-            <button className="btn btn-secondary btn-sm" onClick={refresh} disabled={syncing} aria-label="Refresh from GitHub and chain">
-              <RefreshCw size={13} aria-hidden className={cx(syncing && "animate-spin")} /> {syncing ? "Syncing" : "Refresh"}
+            <button className="btn btn-secondary btn-sm" onClick={() => void refresh()} disabled={syncing} aria-label="Refresh from GitHub and chain" title="Refresh">
+              <RefreshCw size={13} aria-hidden className={cx(syncing && "animate-spin")} />
+              <span className="hidden sm:inline">{syncing ? "Updating" : "Refresh"}</span>
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {v.rehearsal && (
-        <Callout tone="blue" title={<span className="inline-flex items-center gap-1.5"><History size={14} aria-hidden /> Testnet rehearsal on QDay Aevum</span>}>
-          This bounty ran end to end with Bountwin&apos;s built-in GitHub, so the repository, issue and pull requests are demo records and are not linked.
-          The escrow, the attestations and both payouts are real Aevum transactions: every amount below is read from the contract and every tx opens in the explorer.
-        </Callout>
+        <p className="flex items-start gap-2.5 rounded-xl bg-blue/[0.06] px-4 py-3 text-[0.8125rem] leading-relaxed text-muted ring-1 ring-inset ring-blue/20">
+          <History size={15} aria-hidden className="mt-0.5 shrink-0 text-blue" />
+          <span>
+            <span className="font-medium text-text">Testnet rehearsal.</span> Every payout here is a real QDay Aevum transaction. The repository and pull requests
+            were demo records, so they are not linked.
+          </span>
+        </p>
       )}
 
-      {/* ---------- priority strip */}
-      <section className="card overflow-hidden" aria-label="Summary">
-        <div className="grid gap-1 border-b border-line px-5 py-4">
-          <p className="text-xs text-faint">Next action</p>
-          <p className="flex flex-wrap items-center gap-2 text-[0.9375rem] text-text" aria-live="polite">
-            {v.nextAction.text}
-            {v.nextAction.actor && v.nextAction.actor !== "anyone" && roles.includes(v.nextAction.actor as Role) && <Pill tone="mint">Your turn</Pill>}
-          </p>
-        </div>
-        <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
-          {[
-            ["Total", v.totalUnits],
-            ["Paid", v.totals.paid],
-            ["Remaining", v.totals.locked],
-            ["Refunded", v.totals.refunded],
-          ].map(([k, n]) => (
-            <div key={k} className="bg-panel px-5 py-4">
-              <dt className="text-xs text-faint">{k}</dt>
-              <dd className="mt-1 text-xl font-medium tracking-[-0.01em] text-text">
-                <Amount units={n} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <SyncLine v={v} syncing={syncing} error={syncError} onRetry={refresh} />
-      </section>
+      <Hero v={v} syncing={syncing} syncError={syncError} onRetry={() => void refresh()} />
 
       {expiringSoon && (
-        <Callout tone="amber" title={`Expires ${until(v.expiresAt)} (${utc(v.expiresAt)})`}>
-          Evidence that is not approved before then cannot stop the refund. Unpaid shares go back to the funder&rsquo;s wallet.
+        <Callout tone="amber" title={`The deadline is ${until(v.expiresAt)}`}>
+          Work that is not proven by {utc(v.expiresAt)} cannot be paid. Unpaid money then goes back to the funder.
         </Callout>
       )}
 
       <TxBanner state={tx.state} onClose={tx.reset} />
 
-      {/* ---------- actions for this viewer */}
       <Actions v={v} refresh={refresh} tx={tx} />
 
-      {/* ---------- two share cards */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <ShareCard v={v} s={v.reviewer} />
-        <ShareCard v={v} s={v.developer} />
-      </div>
-
-      {/* ---------- terms */}
-      <section className="card grid gap-5 p-5 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" aria-labelledby="terms-h">
-        <div>
-          <h2 id="terms-h" className="text-sm font-medium text-text">Acceptance criteria</h2>
-          <p className="mt-2 whitespace-pre-wrap text-[0.9375rem] leading-relaxed text-muted">{v.acceptanceCriteria}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="grid min-w-0 gap-6">
+          <Steps v={v} tx={tx} />
+          <Deal v={v} />
         </div>
-        <dl className="grid content-start gap-2 text-[0.8125rem]">
-          <Term k="Base branch"><span className="font-mono">{v.baseBranch}</span></Term>
-          <Term k="Split">{(10000 - v.reviewerBps) / 100}% developer · {v.reviewerBps / 100}% reviewer</Term>
-          <Term k="Expires">{utc(v.expiresAt)}</Term>
-          <Term k="Payouts">{v.payoutMode === "proof" ? "On CI proof, signed by the attestor" : "Approved by the maintainer"}</Term>
-          {v.proofSpec && (
-            <>
-              <Term k="Test"><span className="font-mono text-xs">{v.proofSpec.testPath}</span></Term>
-              <Term k="Test name">{v.proofSpec.testName}</Term>
-              <Term k="Proves the bug"><span className="font-mono text-xs">{v.proofSpec.expectedFailure}</span></Term>
-              <Term k="Attestor"><HashText value={v.proofSpec.attestor} kind="address" />{v.attestor.isBountwin && <span className="text-xs text-faint">this server</span>}</Term>
-            </>
-          )}
-          <Term k="Terms">v{v.version} · <HashText value={v.termsHash} kind="raw" /></Term>
-          {v.onchainTermsHash && (
-            <Term k="On-chain hash">
-              {v.onchainTermsHash.toLowerCase() === v.termsHash.toLowerCase() ? (
-                <span className="inline-flex items-center gap-1 text-mint"><Check size={13} aria-hidden /> matches the record</span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-red"><X size={13} aria-hidden /> does not match</span>
-              )}
-            </Term>
-          )}
-          <Term k="Funding ID"><HashText value={v.fundingId} kind="raw" /></Term>
-        </dl>
-      </section>
-
-      <div className="flex gap-3 rounded-xl bg-white/[0.025] p-4 text-[0.8125rem] text-muted ring-1 ring-inset ring-line">
-        <ShieldAlert size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
-        <p>
-          <span className="text-text">Trust boundary.</span>{" "}
-          {v.payoutMode === "proof"
-            ? "The escrow cannot read GitHub. CI shows the result, the attestor fixed at funding signs it, and anyone can submit the signature. The contract only pays the stored recipient, once per share, before expiry, and checks the signature against that attestor, which can never be a recipient. It stores the hash of the evidence."
-            : "The escrow cannot read GitHub. Bountwin verifies the PR and review server-side, and the maintainer signs each payout. The contract enforces recipients, amounts, one payment per share, and refunds to the funder after expiry. It stores only a hash of the approved evidence."}
-        </p>
-      </div>
-
-      {/* ---------- bottom: issue, PR, evidence, activity, transactions */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Pull request" icon={<GitPullRequest size={14} />}>
-          {v.pr ? (
-            <dl className="grid gap-2 text-[0.8125rem]">
-              <Term k="PR">
-                <GhLink v={v} href={v.pr.htmlUrl} className="inline-flex items-center gap-1 hover:text-mint" icon={<ExternalLink size={12} aria-hidden />}>
-                  #{v.pr.number} {v.pr.title}
-                </GhLink>
-              </Term>
-              <Term k="State">{v.pr.mergedAt ? <Pill tone="blue" icon={<GitMerge size={12} aria-hidden />}>Merged {ago(Date.parse(v.pr.mergedAt) / 1000)}</Pill> : <Pill>{v.pr.state === "open" ? "Open" : "Closed"}</Pill>}</Term>
-              <Term k="Target"><span className="font-mono">{v.pr.baseRef}</span></Term>
-              <Term k="Head"><span className="font-mono">{v.pr.headSha.slice(0, 7)}</span></Term>
-              {v.pr.mergeCommitSha && <Term k="Merge commit"><span className="font-mono">{v.pr.mergeCommitSha.slice(0, 7)}</span></Term>}
-            </dl>
-          ) : (
-            <p className="text-[0.8125rem] text-faint">No PR linked yet. The developer links an open PR that targets {v.baseBranch} and references #{v.issue.number}.</p>
-          )}
-        </Panel>
-
-        {v.payoutMode === "proof" ? (
-          <ProofPanel v={v} tx={tx} />
-        ) : (
-        <Panel title="Review evidence" icon={<MessageSquareCheck size={14} />}>
-          {v.reviews.length ? (
-            <ul className="grid gap-4">
-              {v.reviews.map((r, i) => (
-                <li key={r.githubReviewId} className={cx("grid gap-2 text-[0.8125rem]", i > 0 && "border-t border-line pt-4 opacity-70")}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Pill tone={r.outcome === "APPROVED" ? "blue" : "amber"}>{r.outcome === "APPROVED" ? "Approved" : "Changes requested"}</Pill>
-                    {r.dismissed && <Pill tone="red">Dismissed</Pill>}
-                    {r.stale && !r.dismissed && <Pill tone="amber" icon={<CircleAlert size={12} aria-hidden />}>Stale: new commits</Pill>}
-                    <span className="font-mono text-faint">{r.commitSha.slice(0, 7)}</span>
-                    {!v.rehearsal && (
-                      <a href={r.htmlUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-muted hover:text-mint">
-                        On GitHub <ExternalLink size={12} aria-hidden />
-                      </a>
-                    )}
-                  </div>
-                  {r.summary && <p className="text-muted">&ldquo;{r.summary}&rdquo;</p>}
-                  <dl className="grid gap-2">
-                    <div><dt className="text-faint">Test steps</dt><dd className="whitespace-pre-wrap text-text">{r.testSteps}</dd></div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <div><dt className="text-faint">Actual</dt><dd className="whitespace-pre-wrap text-text">{r.actualResult}</dd></div>
-                      <div><dt className="text-faint">Expected</dt><dd className="whitespace-pre-wrap text-text">{r.expectedResult}</dd></div>
-                    </div>
-                  </dl>
-                  <p className="text-xs text-faint">Evidence hash <span className="font-mono">{shortHex(r.evidenceHash, 10, 6)}</span></p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-[0.8125rem] text-faint">No review attached yet. The reviewer submits a GitHub review (Approve or Request changes) and records the test steps, actual and expected result.</p>
-          )}
-        </Panel>
-        )}
-
-        <Panel title="Transactions" icon={<Clock3 size={14} />}>
-          {v.txs.length || v.fundingTx ? (
-            <ul className="grid gap-2 text-[0.8125rem]">
-              {v.txs.map((t) => (
-                <li key={t.hash} className="flex flex-wrap items-center gap-2">
-                  <span className="w-32 text-muted">{KIND_LABEL[t.kind]}</span>
-                  <HashText value={t.hash} />
-                  <span className="ml-auto">
-                    {t.status === "pending" ? <Pill tone="amber" icon={<Clock3 size={12} aria-hidden />}>Pending</Pill> : t.status === "confirmed" ? <Pill tone="mint">Confirmed</Pill> : <Pill tone="red">Failed</Pill>}
-                  </span>
-                  {t.error && <p className="w-full text-xs text-red">{t.error}</p>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-[0.8125rem] text-faint">No transactions yet.</p>
-          )}
-        </Panel>
-
-        <Panel title="Activity" icon={<Hourglass size={14} />}>
-          <ol className="grid gap-3 text-[0.8125rem]">
-            {v.activity.map((a, i) => (
-              <li key={i} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-3">
-                <span aria-hidden className="mt-1.5 size-1.5 rounded-full bg-white/25" />
-                <span className="text-text">
-                  {a.message}
-                  {a.actor && <span className="text-faint"> · @{a.actor}</span>}
-                  {a.ref?.startsWith("0x") && explorerTx(a.ref) && (
-                    <a href={explorerTx(a.ref)!} target="_blank" rel="noreferrer" className="ml-1 text-muted hover:text-mint">view tx</a>
-                  )}
-                </span>
-                <time className="whitespace-nowrap text-xs text-faint" dateTime={new Date(a.at * 1000).toISOString()}>{ago(a.at)}</time>
-              </li>
-            ))}
-          </ol>
-        </Panel>
+        <aside className="grid min-w-0 gap-6">
+          <Receipts v={v} />
+          <Activity v={v} />
+        </aside>
       </div>
 
       {me?.mode === "fixture" && v.status === "funded" && <FixturePanel v={v} refresh={refresh} />}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- hero */
+
+function heroLine(v: BountyView) {
+  const paid = BigInt(v.totals.paid), locked = BigInt(v.totals.locked), refunded = BigInt(v.totals.refunded);
+  switch (v.phase) {
+    case "draft": return "Not funded yet. The developer and the reviewer accept the terms first.";
+    case "ready": return "Both people accepted. Next, the maintainer locks the money in escrow.";
+    case "active": return paid > 0n ? `${formatAmount(paid)} paid out, ${formatAmount(locked)} still locked in escrow.` : "Locked in escrow. Each share is paid when its work is proven.";
+    case "settled": return "Fully paid out to both people.";
+    case "closed": return `${formatAmount(paid)} paid out, ${formatAmount(refunded)} returned to the funder.`;
+    case "expired": return `The deadline passed. ${formatAmount(locked)} tUSD8 can go back to the funder.`;
+    case "cancelled": return "This draft was cancelled. No money moved.";
+  }
+}
+
+const BAR: Record<ShareStatus, string> = {
+  paid: "bg-mint",
+  locked: "border border-dashed border-white/30",
+  refunded: "bg-white/[0.12]",
+  none: "border border-dashed border-white/[0.14]",
+};
+
+function Hero({ v, syncing, syncError, onRetry }: { v: BountyView; syncing: boolean; syncError: string | null; onRetry: () => void }) {
+  const revPct = v.reviewerBps / 100;
+  // The bar and the two columns below share one grid, so each person sits under their part of the money.
+  // Proportional from sm up; two equal columns on phones, where 20% would be too narrow to read.
+  const cols = { "--split": `minmax(10rem, ${revPct}fr) minmax(10rem, ${100 - revPct}fr)` } as CSSProperties;
+  const grid = "grid grid-cols-2 sm:[grid-template-columns:var(--split)]";
+  const proof = v.payoutMode === "proof";
+  const shares = [
+    { s: v.reviewer, pct: revPct, job: proof ? "Proves the bug" : "Reviews the fix" },
+    { s: v.developer, pct: 100 - revPct, job: "Fixes the bug" },
+  ];
+  return (
+    <section aria-label="Summary" className="card overflow-hidden">
+      <div className="grid gap-7 p-5 sm:p-7">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-10">
+          <div className="min-w-0">
+            <p className="text-sm text-muted">Bounty</p>
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-2.5">
+              <span className="num text-[2.75rem] font-semibold leading-none tracking-[-0.045em] text-text sm:text-[3.75rem]">{formatAmount(BigInt(v.totalUnits))}</span>
+              <span className="text-lg font-medium text-faint sm:text-xl">tUSD8</span>
+            </p>
+            <p className="mt-3 max-w-[38rem] text-[0.9375rem] leading-relaxed text-muted">{heroLine(v)}</p>
+          </div>
+          <NextStep v={v} />
+        </div>
+
+        <div className="grid gap-4">
+          <div className={cx(grid, "h-3 gap-1.5")} style={cols} aria-hidden>
+            {shares.map(({ s }) => (
+              <span key={s.role} className={cx("rounded-full transition-colors duration-500", BAR[s.share], s.pendingTx && "animate-pulse")} />
+            ))}
+          </div>
+          <div className={cx(grid, "gap-1.5")} style={cols}>
+            {shares.map(({ s, pct, job }) => <ShareColumn key={s.role} v={v} s={s} pct={pct} job={job} />)}
+          </div>
+        </div>
+      </div>
+      <Facts v={v} syncing={syncing} error={syncError} onRetry={onRetry} />
+    </section>
+  );
+}
+
+function ShareColumn({ v, s, pct, job }: { v: BountyView; s: ShareView; pct: number; job: string }) {
+  const { me } = useApp();
+  const receipt = s.payoutTx ?? s.pendingTx;
+  const status =
+    s.pendingTx ? { icon: <Clock3 size={13} aria-hidden />, text: "Sending payout", cls: "text-amber" }
+    : s.share === "paid" ? { icon: <Check size={13} aria-hidden />, text: "Paid", cls: "text-mint" }
+    : s.share === "locked" ? { icon: <Lock size={12} aria-hidden />, text: "Locked in escrow", cls: "text-muted" }
+    : s.share === "refunded" ? { icon: <Undo2 size={12} aria-hidden />, text: "Returned to funder", cls: "text-faint" }
+    : s.accepted ? { icon: <Check size={13} aria-hidden />, text: "Accepted the terms", cls: "text-muted" }
+    : { icon: <Clock3 size={12} aria-hidden />, text: "Has not accepted yet", cls: "text-faint" };
+  return (
+    <article className="grid min-w-0 content-start gap-2.5 pr-2" aria-label={`${s.role} share`}>
+      <p className="text-xs text-faint">
+        {job} <span className="num">· {pct}%</span>
+      </p>
+      <p className="text-xl font-semibold leading-none tracking-[-0.02em] text-text sm:text-2xl">
+        <Amount units={s.amount} />
+      </p>
+      <p className={cx("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8125rem]", status.cls)}>
+        <span className="inline-flex items-center gap-1">{status.icon} {status.text}</span>
+        {receipt && explorerTx(receipt) && (
+          <a href={explorerTx(receipt)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-faint underline-offset-2 hover:text-text hover:underline">
+            receipt <ArrowUpRight size={11} aria-hidden />
+          </a>
+        )}
+      </p>
+      <div className="mt-1 flex min-w-0 items-center gap-2">
+        <Avatar login={s.login} size={26} github={me?.mode === "live" && !v.rehearsal} />
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-[0.8125rem] text-text" title={s.address}>@{s.login}</p>
+          {s.isAgent && (
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[0.6875rem] text-blue">
+              <Bot size={11} aria-hidden /> AI agent
+            </p>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function NextStep({ v }: { v: BountyView }) {
+  const mine = v.nextAction.actor && v.nextAction.actor !== "anyone" && v.viewer.roles.includes(v.nextAction.actor);
+  const done = v.phase === "settled" || v.phase === "closed" || v.phase === "cancelled";
+  return (
+    <div
+      className={cx(
+        "grid h-fit content-start gap-2 rounded-xl p-4 ring-1 ring-inset lg:self-start",
+        mine ? "bg-mint/[0.07] ring-mint/30" : done ? "bg-white/[0.025] ring-line" : "bg-white/[0.035] ring-line",
+      )}
+      aria-live="polite"
+    >
+      <p className="flex items-center justify-between gap-2 text-xs text-faint">
+        {done ? "Status" : "Next step"}
+        {mine && <Pill tone="mint">Your turn</Pill>}
+      </p>
+      <p className="flex items-start gap-2 text-[0.9375rem] leading-snug text-text">
+        {done && v.phase !== "cancelled" && <Check size={16} aria-hidden className="mt-0.5 shrink-0 text-mint" />}
+        <span>{v.nextAction.text}</span>
+      </p>
+    </div>
+  );
+}
+
+function Facts({ v, syncing, error, onRetry }: { v: BountyView; syncing: boolean; error: string | null; onRetry: () => void }) {
+  const problems = [v.sync.githubError && !v.rehearsal && `GitHub: ${v.sync.githubError}`, !v.sync.chainOk && `Chain: ${v.sync.chainError}`, error].filter(Boolean) as string[];
+  const proof = v.payoutMode === "proof";
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line bg-white/[0.012] px-5 py-3 text-[0.8125rem] text-muted sm:px-7">
+      <span className="inline-flex items-center gap-1.5">
+        {proof ? <FlaskConical size={14} aria-hidden className="text-faint" /> : <UserCheck size={14} aria-hidden className="text-faint" />}
+        {proof ? "Paid when CI proves the work" : "Paid when the maintainer approves"}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Clock3 size={14} aria-hidden className="text-faint" />
+        Deadline {day(v.expiresAt)}
+        {v.phase === "active" && <span className="text-faint">({until(v.expiresAt)})</span>}
+      </span>
+      <span className={cx("inline-flex items-center gap-1.5 sm:ml-auto", problems.length ? "text-amber" : "text-faint")}>
+        <span aria-hidden className={cx("relative inline-flex size-1.5 rounded-full", problems.length ? "bg-amber" : "bg-mint")}>
+          {!problems.length && !syncing && <span className="absolute inset-0 rounded-full bg-mint motion-safe:animate-pulse-glow" />}
+        </span>
+        {syncing ? "Updating…" : problems.length ? `${problems[0]}. Showing the last known state.` : `Live from ${chain.label}`}
+        {problems.length > 0 && !syncing && (
+          <button className="underline underline-offset-2 hover:text-text" onClick={onRetry}>Retry</button>
+        )}
+      </span>
     </div>
   );
 }
@@ -271,7 +271,7 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
 
 /** GitHub link, or plain text for rehearsal records whose repository only existed in the built-in GitHub. */
 function GhLink({ v, href, className, icon, children }: { v: BountyView; href: string; className?: string; icon?: ReactNode; children: ReactNode }) {
-  if (v.rehearsal) return <span className={cx(className, "hover:text-inherit")} title="Demo record from the testnet rehearsal">{children}</span>;
+  if (v.rehearsal) return <span className={className} title="Demo record from the testnet rehearsal">{children}</span>;
   return (
     <a href={href} target="_blank" rel="noreferrer" className={className}>
       {children} {icon}
@@ -288,73 +288,422 @@ function Term({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-function Panel({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
+/** Quiet disclosure for the technical layer: the plain story stays on top, proofs and hashes one click away. */
+function Disclosure({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <section className="card p-5" aria-label={title}>
-      <h2 className="mb-4 flex items-center gap-2 text-sm font-medium text-text">
-        <span className="text-faint" aria-hidden>{icon}</span>
-        {title}
-      </h2>
-      {children}
+    <details className={cx("group", className)}>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-xs text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint [&::-webkit-details-marker]:hidden">
+        {label}
+        <ChevronDown size={13} aria-hidden className="transition-transform duration-200 group-open:rotate-180" />
+      </summary>
+      <div className="animate-slide-up-fade mt-3">{children}</div>
+    </details>
+  );
+}
+
+/* ---------------------------------------------------------------------- how the money is released */
+
+type StepState = "done" | "ready" | "rejected" | "waiting";
+type StepItem = { title: string; share: ShareView; state: StepState; line: ReactNode; evidence?: ReactNode; details?: ReactNode; extra?: ReactNode };
+
+function Steps({ v, tx }: { v: BountyView; tx: ReturnType<typeof useTx> }) {
+  const proof = v.payoutMode === "proof";
+  const items = proof ? proofSteps(v, tx) : manualSteps(v);
+  return (
+    <section aria-label={proof ? "CI proof" : "Review evidence"} className="card p-5 sm:p-6">
+      <h2 className="text-base font-semibold tracking-[-0.01em] text-text">How the money is released</h2>
+      <p className="mt-1 text-[0.8125rem] text-faint">
+        {proof ? "Two steps, each paying its own share. A test result decides, not a person." : "Two steps, each paying its own share once the maintainer approves it."}
+      </p>
+      <ol className="mt-6 grid">
+        {items.map((it, i) => (
+          <li key={it.share.role} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4">
+            <div className="flex flex-col items-center">
+              <span
+                className={cx(
+                  "grid size-8 shrink-0 place-items-center rounded-full text-[0.8125rem] font-semibold",
+                  it.state === "done" && "bg-mint text-mint-ink",
+                  it.state === "ready" && "bg-blue/15 text-blue ring-1 ring-inset ring-blue/40",
+                  it.state === "rejected" && "bg-red/10 text-red ring-1 ring-inset ring-red/40",
+                  it.state === "waiting" && "text-faint ring-1 ring-inset ring-white/15",
+                )}
+                aria-hidden
+              >
+                {it.state === "done" ? <Check size={15} /> : it.state === "rejected" ? <X size={14} /> : i + 1}
+              </span>
+              {i < items.length - 1 && <span aria-hidden className={cx("my-1.5 w-px flex-1", it.state === "done" ? "bg-mint/40" : "bg-line")} />}
+            </div>
+            <div className={cx("min-w-0", i < items.length - 1 && "pb-7")}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 className="text-[0.9375rem] font-medium text-text">{it.title}</h3>
+                <p className="text-[0.8125rem] text-muted">
+                  <Amount units={it.share.amount} />{" "}
+                  <span className={cx(it.share.share === "paid" ? "text-mint" : "text-faint")}>
+                    {it.share.share === "paid" ? "paid" : it.share.share === "refunded" ? "returned" : it.share.share === "locked" ? "locked" : "not funded"}
+                  </span>
+                </p>
+              </div>
+              <div className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{it.line}</div>
+              {it.evidence}
+              {it.details && <Disclosure label="Details" className="mt-2.5">{it.details}</Disclosure>}
+              {it.extra}
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
 
-function SyncLine({ v, syncing, error, onRetry }: { v: BountyView; syncing: boolean; error: string | null; onRetry: () => void }) {
-  const problems = [v.sync.githubError && `GitHub: ${v.sync.githubError}`, !v.sync.chainOk && `Chain: ${v.sync.chainError}`, error].filter(Boolean);
-  return (
-    <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 text-xs", problems.length ? "text-amber" : "text-faint")}>
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className={cx("relative inline-flex size-1.5 rounded-full", problems.length ? "bg-amber" : "bg-mint")}>
-          {!problems.length && !syncing && <span className="absolute inset-0 rounded-full bg-mint motion-safe:animate-pulse-glow" />}
-        </span>
-        {syncing ? "Syncing GitHub and chain…" : v.sync.githubAt ? `GitHub synced ${ago(v.sync.githubAt)}` : "Not synced with GitHub yet"}
+const by = (s: ShareView) => (
+  <>
+    @{s.login}
+    {s.isAgent && (
+      <span className="ml-1 inline-flex items-center gap-0.5 text-blue">
+        <Bot size={12} aria-hidden /> AI agent
       </span>
-      <span>{chain.label}</span>
-      {problems.map((p) => (
-        <span key={p as string}>{p} · showing the last known state</span>
-      ))}
-      {problems.length > 0 && (
-        <button className="underline underline-offset-2 hover:text-text" onClick={onRetry}>
-          Retry
+    )}
+  </>
+);
+
+function ResultBox({ ok, label, children }: { ok: boolean; label: string; children: ReactNode }) {
+  return (
+    <div className={cx("mt-2.5 grid gap-1 rounded-lg px-3 py-2.5 ring-1 ring-inset", ok ? "bg-white/[0.03] ring-line" : "bg-red/[0.06] ring-red/25")}>
+      <p className="text-xs text-faint">{label}</p>
+      <p className={cx("break-words font-mono text-xs leading-relaxed", ok ? "text-text" : "text-red")}>{children}</p>
+    </div>
+  );
+}
+
+function proofSteps(v: BountyView, tx: ReturnType<typeof useTx>): StepItem[] {
+  const spec = v.proofSpec!;
+  const steps = [
+    { kind: "repro" as const, title: "Reviewer proves the bug", s: v.reviewer },
+    { kind: "fix" as const, title: "Developer fixes it", s: v.developer },
+  ];
+  return steps.map(({ kind, title, s }) => {
+    const p = v.proofs.find((x) => x.kind === kind);
+    const state: StepState = s.share === "paid" ? "done" : p?.status === "verified" ? "ready" : p?.status === "rejected" ? "rejected" : "waiting";
+    const clean = (p?.message ?? "").replace(/\s+/g, " ").trim();
+    const line: ReactNode =
+      p?.status === "verified" ? (
+        <>Done {ago(p.at)} by {by(s)}{s.share !== "paid" && <span className="block">The payout is on its way.</span>}</>
+      ) : p?.status === "rejected" ? (
+        <>The last attempt by {by(s)} was not accepted<span className="block">They can try again.</span></>
+      ) : kind === "repro" ? (
+        <>Waiting for {by(s)} to add a test that fails with <code className="font-mono text-xs text-text">{spec.expectedFailure}</code>. That proves the bug exists.</>
+      ) : v.pr?.mergedAt ? (
+        <>PR #{v.pr.number} is merged. Waiting for CI to run the same test on it.</>
+      ) : v.pr ? (
+        <>PR #{v.pr.number} is open. Once it merges, the same test must pass.</>
+      ) : (
+        <>Waiting for {by(s)} to open a fix. The same test must pass after it merges.</>
+      );
+    const evidence = p ? (
+      <ResultBox ok={p.status === "verified"} label={kind === "repro" ? (p.status === "verified" ? "CI result: the test failed as agreed" : "CI result") : p.status === "verified" ? "CI result: the test passes" : "CI result"}>
+        {clean}
+      </ResultBox>
+    ) : undefined;
+    const details = p ? (
+      <dl className="grid gap-2 rounded-lg bg-white/[0.02] p-3 text-[0.8125rem] ring-1 ring-inset ring-line">
+        <Term k="Pull request">
+          <GhLink v={v} href={p.prUrl} className="inline-flex items-center gap-1 hover:text-mint" icon={<ExternalLink size={12} aria-hidden />}>#{p.prNumber}</GhLink>
+        </Term>
+        <Term k="Commit"><span className="font-mono">{p.commitSha.slice(0, 7)}</span></Term>
+        <Term k="Ran on">
+          {p.runUrl ? (
+            <a href={p.runUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-mint">GitHub Actions <ExternalLink size={12} aria-hidden /></a>
+          ) : (
+            <span className="text-muted">{p.runner === "local-sandbox" ? "Sandboxed test runner" : p.runner}</span>
+          )}
+        </Term>
+        {kind === "fix" && v.pr?.mergedAt && <Term k="Merged"><span>{ago(Date.parse(v.pr.mergedAt) / 1000)}</span></Term>}
+        {p.testFileHash && <Term k="Test file hash"><HashText value={p.testFileHash} kind="raw" /></Term>}
+        {p.status === "verified" && <Term k="Evidence hash"><HashText value={p.evidenceHash} kind="raw" /></Term>}
+        {p.relayTx && <Term k="Payout tx"><HashText value={p.relayTx} /></Term>}
+      </dl>
+    ) : undefined;
+    const extra =
+      p?.status === "verified" && p.signature && p.deadline && s.share === "locked" && !s.pendingTx && (!p.relayTx || p.relayError) ? (
+        <SubmitProof v={v} tx={tx} kind={kind} s={s} p={p} />
+      ) : undefined;
+    return { title, share: s, state, line, evidence, details, extra };
+  });
+}
+
+function SubmitProof({ v, tx, kind, s, p }: { v: BountyView; tx: ReturnType<typeof useTx>; kind: "repro" | "fix"; s: ShareView; p: BountyView["proofs"][number] }) {
+  const { wallet } = useApp();
+  return (
+    <div className="mt-3 grid gap-2 rounded-lg bg-blue/[0.05] p-3 text-[0.8125rem] ring-1 ring-inset ring-blue/20">
+      <p className="text-muted">The proof is signed. Anyone can send it to the escrow, and it still pays only @{s.login}.</p>
+      {p.relayError && <p className="text-xs text-amber">Automatic sending failed: {p.relayError}</p>}
+      {wallet ? (
+        <button
+          className="btn btn-secondary btn-sm w-fit"
+          disabled={tx.state.phase === "wallet" || tx.state.phase === "pending"}
+          onClick={() =>
+            void tx.run(kind === "repro" ? "Review payout" : "Developer payout", kind === "repro" ? "releaseReview" : "releaseDeveloper", () =>
+              wallet.client.writeContract({
+                address: chain.escrow!, abi: escrowAbi, functionName: "releaseWithAttestation",
+                args: [v.fundingId as Hash, kind === "repro" ? 0 : 1, p.evidenceHash as Hash, BigInt(p.deadline!), p.signature as Hash],
+                account: wallet.client.account ?? wallet.address, chain: wallet.client.chain,
+              }),
+            )
+          }
+        >
+          Submit signed proof
         </button>
+      ) : (
+        <p className="text-xs text-faint">Connect any wallet to send it.</p>
       )}
     </div>
   );
 }
 
-function ShareCard({ v, s }: { v: BountyView; s: ShareView }) {
-  const { me } = useApp();
-  const pct = s.role === "reviewer" ? v.reviewerBps / 100 : (10000 - v.reviewerBps) / 100;
-  return (
-    <article className="card grid gap-4 p-5" aria-label={`${s.role} share`}>
-      <div className="flex items-start gap-3">
-        <Avatar login={s.login} size={36} github={me?.mode === "live" && !v.rehearsal} />
-        <div className="min-w-0 flex-1">
-          <p className="text-xs capitalize text-faint">{s.role}</p>
-          <p className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-text">
-            <span className="truncate">@{s.login}</span>
-            {s.isAgent && <Pill tone="blue" icon={<Bot size={12} aria-hidden />}>AI agent</Pill>}
-          </p>
-          <HashText value={s.address} kind="address" className="mt-0.5" />
+function manualSteps(v: BountyView): StepItem[] {
+  const latest = v.reviews[0];
+  const rev = v.reviewer, dev = v.developer;
+  const review: StepItem = {
+    title: "Reviewer reviews the fix",
+    share: rev,
+    state: rev.share === "paid" ? "done" : latest && !latest.stale && !latest.dismissed ? "ready" : latest?.dismissed ? "rejected" : "waiting",
+    line: latest ? (
+      <>
+        {by(rev)} {latest.outcome === "APPROVED" ? "approved" : "requested changes on"} commit <span className="font-mono">{latest.commitSha.slice(0, 7)}</span>.{" "}
+        {rev.share === "paid" ? "The maintainer accepted the review." : latest.dismissed ? "The review was dismissed on GitHub." : latest.stale ? "New commits landed since, so a fresh review is needed." : "Waiting for the maintainer to accept it."}
+      </>
+    ) : v.pr ? (
+      <>Waiting for {by(rev)} to review PR #{v.pr.number}.</>
+    ) : (
+      <>Waiting for a pull request to review.</>
+    ),
+    evidence: latest?.summary ? <ResultBox ok label="Review note">{latest.summary}</ResultBox> : undefined,
+    details: latest ? (
+      <dl className="grid gap-3 rounded-lg bg-white/[0.02] p-3 text-[0.8125rem] ring-1 ring-inset ring-line">
+        <div><dt className="text-faint">How it was tested</dt><dd className="mt-0.5 whitespace-pre-wrap text-text">{latest.testSteps}</dd></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><dt className="text-faint">What happened</dt><dd className="mt-0.5 whitespace-pre-wrap text-text">{latest.actualResult}</dd></div>
+          <div><dt className="text-faint">What should happen</dt><dd className="mt-0.5 whitespace-pre-wrap text-text">{latest.expectedResult}</dd></div>
         </div>
-        <div className="text-right">
-          <p className="text-lg font-medium text-text"><Amount units={s.amount} /></p>
-          <p className="num text-xs text-faint">{pct}% of total</p>
-        </div>
-      </div>
-      <dl className="grid gap-2.5 border-t border-line pt-4 text-[0.8125rem]">
-        <Term k="Terms">{s.accepted ? <Pill tone="mint">Accepted v{v.version}</Pill> : <Pill icon={<Clock3 size={12} aria-hidden />}>Waiting for acceptance</Pill>}</Term>
-        <Term k="Work">
-          <span className="grid justify-items-end">
-            <Pill tone={s.work.tone}>{s.work.label}</Pill>
-            {s.work.detail && <span className="mt-1 text-xs text-faint">{s.work.detail}</span>}
-          </span>
-        </Term>
-        <Term k="Payment"><SharePill share={s.share} pending={!!s.pendingTx} /></Term>
-        {(s.payoutTx || s.pendingTx) && <Term k={s.share === "paid" ? "Payout tx" : "Pending tx"}><HashText value={(s.payoutTx ?? s.pendingTx)!} /></Term>}
+        <Term k="Evidence hash"><HashText value={latest.evidenceHash} kind="raw" /></Term>
+        {!v.rehearsal && (
+          <a href={latest.htmlUrl} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-muted hover:text-mint">
+            Open the review on GitHub <ExternalLink size={12} aria-hidden />
+          </a>
+        )}
       </dl>
-    </article>
+    ) : undefined,
+  };
+  const merge: StepItem = {
+    title: "Developer's fix is merged",
+    share: dev,
+    state: dev.share === "paid" ? "done" : v.pr?.mergedAt ? "ready" : "waiting",
+    line: v.pr ? (
+      v.pr.mergedAt ? (
+        <>PR #{v.pr.number} by {by(dev)} was merged {ago(Date.parse(v.pr.mergedAt) / 1000)}.{dev.share !== "paid" && " Waiting for the maintainer to release the payout."}</>
+      ) : (
+        <>PR #{v.pr.number} by {by(dev)} is open, targeting <span className="font-mono">{v.pr.baseRef}</span>.</>
+      )
+    ) : (
+      <>Waiting for {by(dev)} to link a pull request.</>
+    ),
+    details: v.pr ? (
+      <dl className="grid gap-2 rounded-lg bg-white/[0.02] p-3 text-[0.8125rem] ring-1 ring-inset ring-line">
+        <Term k="Pull request">
+          <GhLink v={v} href={v.pr.htmlUrl} className="inline-flex items-center gap-1 hover:text-mint" icon={<ExternalLink size={12} aria-hidden />}>#{v.pr.number} {v.pr.title}</GhLink>
+        </Term>
+        <Term k="State">{v.pr.mergedAt ? <Pill tone="blue" icon={<GitMerge size={12} aria-hidden />}>Merged</Pill> : <Pill>{v.pr.state === "open" ? "Open" : "Closed"}</Pill>}</Term>
+        <Term k="Latest commit"><span className="font-mono">{v.pr.headSha.slice(0, 7)}</span></Term>
+        {v.pr.mergeCommitSha && <Term k="Merge commit"><span className="font-mono">{v.pr.mergeCommitSha.slice(0, 7)}</span></Term>}
+      </dl>
+    ) : undefined,
+  };
+  return [review, merge];
+}
+
+/* ---------------------------------------------------------------------- the deal */
+
+function Deal({ v }: { v: BountyView }) {
+  const spec = v.proofSpec;
+  const matches = v.onchainTermsHash ? v.onchainTermsHash.toLowerCase() === v.termsHash.toLowerCase() : null;
+  const facts: [string, ReactNode][] = [
+    ["Split", <span key="s" className="num">{(10000 - v.reviewerBps) / 100} / {v.reviewerBps / 100}</span>],
+    ["Deadline", day(v.expiresAt)],
+    ["Target branch", <span key="b" className="font-mono">{v.baseBranch}</span>],
+    ["Terms", `Version ${v.version}`],
+  ];
+  return (
+    <section aria-labelledby="deal-h" className="card p-5 sm:p-6">
+      <h2 id="deal-h" className="text-base font-semibold tracking-[-0.01em] text-text">The deal</h2>
+      <p className="mt-1 text-[0.8125rem] text-faint">
+        {v.status === "draft" ? "The developer and the reviewer accept this before any money is locked." : "Accepted by everyone before the money was locked. It can no longer change."}
+      </p>
+
+      <div className="mt-5 rounded-xl bg-white/[0.03] p-4 ring-1 ring-inset ring-line">
+        <p className="text-xs text-faint">The work is done when</p>
+        <p className="mt-1.5 whitespace-pre-wrap text-[0.9375rem] leading-relaxed text-text">{v.acceptanceCriteria}</p>
+        {spec && (
+          <p className="mt-3 border-t border-line pt-3 text-[0.8125rem] leading-relaxed text-muted">
+            The proof is a test: <span className="text-text">&ldquo;{spec.testName}&rdquo;</span> must fail with{" "}
+            <code className="font-mono text-xs text-text">{spec.expectedFailure}</code> before the fix, and pass after it.
+          </p>
+        )}
+      </div>
+
+      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+        {facts.map(([k, val]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-xs text-faint">{k}</dt>
+            <dd className="mt-1 truncate text-[0.9375rem] text-text">{val}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <Disclosure label="Technical details" className="mt-5 border-t border-line pt-4">
+        <dl className="grid gap-2 text-[0.8125rem]">
+          {spec && (
+            <>
+              <Term k="Test file"><span className="font-mono text-xs">{spec.testPath}</span></Term>
+              <Term k="Attestor"><HashText value={spec.attestor} kind="address" />{v.attestor.isBountwin && <span className="text-xs text-faint">this server</span>}</Term>
+            </>
+          )}
+          <Term k="Terms hash"><HashText value={v.termsHash} kind="raw" /></Term>
+          {matches !== null && (
+            <Term k="Matches the contract">
+              {matches ? (
+                <span className="inline-flex items-center gap-1 text-mint"><Check size={13} aria-hidden /> Yes</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-red"><X size={13} aria-hidden /> No</span>
+              )}
+            </Term>
+          )}
+          <Term k="Escrow ID"><HashText value={v.fundingId} kind="raw" /></Term>
+        </dl>
+        <p className="mt-4 text-[0.8125rem] leading-relaxed text-muted">
+          {v.payoutMode === "proof"
+            ? "Why this is safe: the escrow cannot read GitHub. CI produces the result, the attestor chosen at funding signs it, and the contract checks that signature. It pays only the stored recipient, once per share, before the deadline. The attestor can never be a recipient."
+            : "Why this is safe: Bountwin checks the PR and the review, and the maintainer signs each payout. The contract fixes who is paid, how much, once per share, and refunds the funder after the deadline."}
+        </p>
+      </Disclosure>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------- receipts and activity */
+
+const RECEIPT: Record<string, { label: string; icon: ReactNode }> = {
+  approve: { label: "Spending approved", icon: <Check size={13} aria-hidden /> },
+  fund: { label: "Money locked in escrow", icon: <Lock size={12} aria-hidden /> },
+  releaseReview: { label: "Reviewer paid", icon: <Check size={13} aria-hidden /> },
+  releaseDeveloper: { label: "Developer paid", icon: <Check size={13} aria-hidden /> },
+  refund: { label: "Returned to funder", icon: <Undo2 size={12} aria-hidden /> },
+};
+
+function Receipts({ v }: { v: BountyView }) {
+  const amountOf = (kind: string) =>
+    kind === "fund" ? v.totalUnits : kind === "releaseReview" ? v.reviewer.amount : kind === "releaseDeveloper" ? v.developer.amount : kind === "refund" ? v.totals.refunded : null;
+  const rows = [...v.txs].reverse();
+  return (
+    <section aria-label="Receipts" className="card p-5">
+      <h2 className="text-sm font-semibold text-text">Receipts</h2>
+      <p className="mt-0.5 text-xs text-faint">Every time money moved, on {chain.label}.</p>
+      {rows.length ? (
+        <ul className="mt-4 grid gap-3">
+          {rows.map((t) => {
+            const r = RECEIPT[t.kind];
+            const amt = amountOf(t.kind);
+            const href = explorerTx(t.hash);
+            return (
+              <li key={t.hash} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-3 text-[0.8125rem]">
+                <span
+                  aria-hidden
+                  className={cx(
+                    "grid size-7 place-items-center rounded-full",
+                    t.status === "confirmed" ? "bg-mint/10 text-mint" : t.status === "pending" ? "bg-amber/10 text-amber" : "bg-red/10 text-red",
+                  )}
+                >
+                  {t.status === "pending" ? <Clock3 size={13} /> : t.status === "failed" ? <CircleAlert size={13} /> : r.icon}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-text">{r.label}</p>
+                  <p className="truncate text-xs text-faint">
+                    {t.status === "pending" ? "Waiting for confirmation" : t.status === "failed" ? "Failed" : ago(t.at)}
+                    {amt && t.kind !== "approve" && <> · <Amount units={amt} /></>}
+                  </p>
+                  {t.error && <p className="mt-0.5 text-xs text-red">{t.error}</p>}
+                </div>
+                {href ? (
+                  <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-muted hover:text-mint" aria-label={`${r.label}: open the transaction in the explorer`}>
+                    View <ArrowUpRight size={12} aria-hidden />
+                  </a>
+                ) : (
+                  <span className="font-mono text-xs text-faint">{shortHex(t.hash)}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-4 text-[0.8125rem] text-faint">No money has moved yet.</p>
+      )}
+    </section>
+  );
+}
+
+function Activity({ v }: { v: BountyView }) {
+  const [open, setOpen] = useState(false);
+  const list = open ? v.activity : v.activity.slice(0, 5);
+  return (
+    <section aria-label="Activity" className="card p-5">
+      <h2 className="text-sm font-semibold text-text">Activity</h2>
+      <ol className="relative mt-4 grid gap-3.5 text-[0.8125rem]">
+        {list.map((a, i) => (
+          <li key={i} className="grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3">
+            <span aria-hidden className={cx("mt-1.5 size-1.5 rounded-full", i === 0 ? "bg-mint" : "bg-white/25")} />
+            <div className="min-w-0">
+              <p className="text-text">
+                {a.message}
+                {a.ref?.startsWith("0x") && explorerTx(a.ref) && (
+                  <a href={explorerTx(a.ref)!} target="_blank" rel="noreferrer" className="ml-1.5 inline-flex items-center text-muted hover:text-mint" aria-label="Open the transaction in the explorer">
+                    <ArrowUpRight size={12} aria-hidden />
+                  </a>
+                )}
+              </p>
+              <p className="mt-0.5 text-xs text-faint">
+                {a.actor ? `@${a.actor}, ` : ""}
+                <time dateTime={new Date(a.at * 1000).toISOString()}>{ago(a.at)}</time>
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {v.activity.length > 5 && (
+        <button className="mt-4 inline-flex items-center gap-1 text-xs text-muted hover:text-text" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? "Show less" : `Show all ${v.activity.length} updates`}
+          <ChevronDown size={13} aria-hidden className={cx("transition-transform", open && "rotate-180")} />
+        </button>
+      )}
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------- actions */
+
+function ActionBox({ title, children, tone }: { title: string; children: ReactNode; tone?: "mint" }) {
+  return (
+    <section
+      className={cx(
+        "card grid gap-4 p-5 sm:p-6",
+        tone === "mint" && "bg-mint/[0.035] shadow-[inset_0_0_0_1px_rgb(131_233_188/0.3),0_18px_40px_-24px_rgb(0_0_0/0.6)]",
+      )}
+      aria-label={title}
+    >
+      <h2 className="flex items-center gap-2 text-base font-semibold tracking-[-0.01em] text-text">
+        {tone === "mint" && <span aria-hidden className="size-2 rounded-full bg-mint" />}
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -365,17 +714,6 @@ function TxBanner({ state, onClose }: { state: TxState; onClose: () => void }) {
   if (state.phase === "pending") return <Callout tone="amber" title={`${state.label}: pending`} action={link}>Sent. Waiting for the receipt before marking anything as paid.</Callout>;
   if (state.phase === "confirmed") return <Callout tone="mint" title={`${state.label}: confirmed`} action={<span className="flex items-center gap-2">{link}<button className="btn btn-ghost btn-sm" onClick={onClose}>Dismiss</button></span>} />;
   return <Callout tone="red" title={`${state.label} failed`} action={<span className="flex items-center gap-2">{link}<button className="btn btn-ghost btn-sm" onClick={onClose}>Dismiss</button></span>}>{state.error}</Callout>;
-}
-
-/* ---------------------------------------------------------------------- actions */
-
-function ActionBox({ title, children, tone }: { title: string; children: ReactNode; tone?: "mint" }) {
-  return (
-    <section className={cx("card grid gap-4 p-5", tone === "mint" && "shadow-[inset_0_0_0_1px_rgb(131_233_188/0.25),0_18px_40px_-24px_rgb(0_0_0/0.6)]")} aria-label={title}>
-      <h2 className="text-sm font-medium text-text">{title}</h2>
-      {children}
-    </section>
-  );
 }
 
 function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<void>; tx: ReturnType<typeof useTx> }) {
@@ -673,91 +1011,6 @@ function AttachReview({ v, call, busy }: { v: BountyView; call: (fn: () => Promi
         <button className="btn btn-primary w-fit" disabled={busy || !f.reviewId}>Attach review</button>
       </form>
     </ActionBox>
-  );
-}
-
-/* ---------------------------------------------------------------------- CI proof */
-function ProofPanel({ v, tx }: { v: BountyView; tx: ReturnType<typeof useTx> }) {
-  const { wallet } = useApp();
-  const spec = v.proofSpec!;
-  const rows = [
-    { kind: "repro" as const, title: "Bug reproduced", who: v.reviewer, share: "releaseReview" as const, wait: `@${v.reviewer.login} opens a PR that only adds ${spec.testPath}; CI must show "${spec.testName}" failing with ${spec.expectedFailure}.` },
-    { kind: "fix" as const, title: "Fix verified", who: v.developer, share: "releaseDeveloper" as const, wait: `After @${v.developer.login}'s PR merges, CI runs the same test file on the merge commit and it must pass.` },
-  ];
-  return (
-    <section className="card p-5 lg:row-span-2" aria-label="CI proof">
-      <h2 className="mb-4 flex items-center gap-2 text-sm font-medium text-text">
-        <span className="text-faint" aria-hidden><FileCheck2 size={14} /></span>
-        CI proof
-      </h2>
-      <ol className="grid gap-5">
-        {rows.map((r, i) => {
-          const p = v.proofs.find((x) => x.kind === r.kind);
-          const paid = r.who.share === "paid";
-          return (
-            <li key={r.kind} className={cx("grid gap-2 text-[0.8125rem]", i > 0 && "border-t border-line pt-5")}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-text">{i + 1}. {r.title}</span>
-                {p ? (
-                  <Pill tone={p.status === "verified" ? (paid ? "mint" : "blue") : "red"}>{p.status === "verified" ? (paid ? "Paid" : "Verified") : "Rejected"}</Pill>
-                ) : (
-                  <Pill icon={<Clock3 size={12} aria-hidden />}>Waiting</Pill>
-                )}
-                {r.who.isAgent && <span className="inline-flex items-center gap-1 text-xs text-faint"><Bot size={12} aria-hidden /> by an AI agent</span>}
-              </div>
-              {!p ? (
-                <p className="text-faint">{r.wait}</p>
-              ) : (
-                <dl className="grid gap-1.5">
-                  <Term k="PR">
-                    <GhLink v={v} href={p.prUrl} className="inline-flex items-center gap-1 hover:text-mint" icon={<ExternalLink size={12} aria-hidden />}>#{p.prNumber}</GhLink>
-                  </Term>
-                  <Term k="Commit"><span className="font-mono">{p.commitSha.slice(0, 7)}</span></Term>
-                  <Term k="CI">
-                    {p.runUrl ? (
-                      <a href={p.runUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-mint">GitHub Actions <ExternalLink size={12} aria-hidden /></a>
-                    ) : (
-                      <span className="text-muted">{p.runner === "local-sandbox" ? "Local sandbox run" : p.runner}</span>
-                    )}
-                  </Term>
-                  <Term k={r.kind === "repro" ? "Failure" : "Result"}>
-                    <span className={cx("max-w-[18rem] whitespace-pre-wrap break-words text-left font-mono text-xs", p.status === "rejected" && "text-red")}>{(p.message ?? "").replace(/\s+/g, " ").trim()}</span>
-                  </Term>
-                  {p.testFileHash && <Term k="Test file hash"><HashText value={p.testFileHash} kind="raw" /></Term>}
-                  {p.status === "verified" && <Term k="Evidence hash"><HashText value={p.evidenceHash} kind="raw" /></Term>}
-                  {p.relayTx && <Term k="Relayed tx"><HashText value={p.relayTx} /></Term>}
-                </dl>
-              )}
-              {p?.status === "verified" && p.signature && p.deadline && r.who.share === "locked" && !r.who.pendingTx && (!p.relayTx || p.relayError) && (
-                <div className="mt-1 grid gap-2 rounded-lg bg-white/[0.03] p-3 ring-1 ring-inset ring-line">
-                  <p className="text-muted">The attestor signed this proof. Anyone can submit it; the escrow still pays only @{r.who.login}.</p>
-                  {p.relayError && <p className="text-xs text-amber">Automatic relay failed: {p.relayError}</p>}
-                  {wallet ? (
-                    <button
-                      className="btn btn-secondary btn-sm w-fit"
-                      disabled={tx.state.phase === "wallet" || tx.state.phase === "pending"}
-                      onClick={() =>
-                        tx.run(r.kind === "repro" ? "Review payout" : "Developer payout", r.share, () =>
-                          wallet.client.writeContract({
-                            address: chain.escrow!, abi: escrowAbi, functionName: "releaseWithAttestation",
-                            args: [v.fundingId as Hash, r.kind === "repro" ? 0 : 1, p.evidenceHash as Hash, BigInt(p.deadline!), p.signature as Hash],
-                            account: wallet.client.account ?? wallet.address, chain: wallet.client.chain,
-                          }),
-                        )
-                      }
-                    >
-                      Submit signed proof
-                    </button>
-                  ) : (
-                    <p className="text-xs text-faint">Connect any wallet to submit it.</p>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
   );
 }
 

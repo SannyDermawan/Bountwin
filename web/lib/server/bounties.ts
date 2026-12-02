@@ -717,17 +717,17 @@ function proofNext(
   b: BountyRow, dev: ShareView, rev: ShareView, pr: PrRow | null,
   repro: { status: string; relay_tx: string | null } | undefined, fix: { status: string; message: string | null; relay_tx: string | null } | undefined,
 ): BountyView["nextAction"] {
-  if (dev.pendingTx || rev.pendingTx) return { text: "Payout relayed to the escrow. Waiting for the receipt.", actor: null };
+  if (dev.pendingTx || rev.pendingTx) return { text: "Payout sent. Waiting for the network to confirm it.", actor: null };
   if (rev.share === "locked") {
-    if (repro?.status === "verified") return { text: "Bug reproduced and attested. The signed proof can be submitted by anyone.", actor: "anyone" };
-    return { text: `Waiting for @${rev.login} to reproduce the bug: ${b.test_name} must fail with "${b.expected_failure}"`, actor: "reviewer" };
+    if (repro?.status === "verified") return { text: "Bug proven. The signed proof is ready to pay the reviewer.", actor: "anyone" };
+    return { text: `Waiting for @${rev.login} to prove the bug with a failing test`, actor: "reviewer" };
   }
   if (dev.share === "locked") {
-    if (fix?.status === "verified") return { text: "Fix verified and attested. The signed proof can be submitted by anyone.", actor: "anyone" };
+    if (fix?.status === "verified") return { text: "Fix proven. The signed proof is ready to pay the developer.", actor: "anyone" };
     if (fix?.status === "rejected") return { text: `Fix not accepted: ${fix.message}`, actor: "developer" };
-    if (!pr) return { text: `Bug reproduced. Waiting for @${dev.login} to open a fix PR that makes ${b.test_name} pass`, actor: "developer" };
-    if (pr.merged_at) return { text: `PR #${pr.number} merged. Waiting for CI on the merge commit.`, actor: null };
-    return { text: `Waiting for PR #${pr.number} to be merged. The same test must pass on the merge commit.`, actor: "maintainer" };
+    if (!pr) return { text: `Bug proven. Waiting for @${dev.login} to open a fix`, actor: "developer" };
+    if (pr.merged_at) return { text: `Fix merged. Waiting for the test to run on it.`, actor: null };
+    return { text: `Waiting for the maintainer to merge the fix (PR #${pr.number})`, actor: "maintainer" };
   }
   return { text: "Both payouts are settled", actor: null };
 }
@@ -760,8 +760,8 @@ function nextAction(
 async function proofSummary(b: BountyRow, s: Shares) {
   const proofs = await proofsOf(b.id);
   const repro = proofs.find((p) => p.kind === "repro");
-  if (s.reviewer === "locked") return repro?.status === "verified" ? "Bug reproduced, payout pending" : "Waiting for a reproduction";
-  if (s.developer === "locked") return proofs.find((p) => p.kind === "fix")?.status === "verified" ? "Fix verified, payout pending" : "Bug reproduced, waiting for a fix";
+  if (s.reviewer === "locked") return repro?.status === "verified" ? "Bug proven, payout on its way" : "Waiting for someone to prove the bug";
+  if (s.developer === "locked") return proofs.find((p) => p.kind === "fix")?.status === "verified" ? "Fix proven, payout on its way" : "Bug proven, waiting for a fix";
   return "Settled";
 }
 
