@@ -113,6 +113,8 @@ export type BountyView = {
   viewer: { roles: Role[]; login: string | null; wallet: string | null };
   sync: { githubAt: number | null; githubError: string | null; chainOk: boolean; chainError: string | null; at: number };
   createdAt: number;
+  /** A testnet rehearsal recorded with the built-in GitHub: payouts are real on-chain, repository links are not. */
+  rehearsal: boolean;
   payoutMode: "manual" | "proof";
   proofSpec: { testPath: string; testName: string; expectedFailure: string; attestor: string } | null;
   proofs: ProofView[];
@@ -125,8 +127,11 @@ export type BountySummary = {
   repo: string;
   issueNo: number;
   totalUnits: string;
-  developer: { login: string; amount: string; share: ShareStatus };
-  reviewer: { login: string; amount: string; share: ShareStatus };
+  developer: { login: string; amount: string; share: ShareStatus; isAgent: boolean };
+  reviewer: { login: string; amount: string; share: ShareStatus; isAgent: boolean };
+  reviewerBps: number;
+  createdAt: number;
+  rehearsal: boolean;
   phase: Phase;
   nextAction: string;
   expiresAt: number;

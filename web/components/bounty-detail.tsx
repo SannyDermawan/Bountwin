@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   ArrowUpRight, Bot, Check, CircleAlert, Clock3, ExternalLink, FileCheck2, FlaskConical, GitMerge, GitPullRequest, Hash as HashIcon, Hourglass,
-  Lock, MessageSquareCheck, Pencil, RefreshCw, ShieldAlert, Undo2, X,
+  History, Lock, MessageSquareCheck, Pencil, RefreshCw, ShieldAlert, Undo2, X,
 } from "lucide-react";
 import type { Hash } from "viem";
 import { chain, erc20Abi, escrowAbi, explorerTx, shortHex } from "@/lib/chain";
@@ -58,9 +58,9 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-[-0.02em] sm:text-[1.75rem]">{v.title}</h1>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-muted">
-              <a href={v.issue.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-text">
-                <HashIcon size={13} aria-hidden /> Issue {v.issue.number}: {v.issue.title} <ArrowUpRight size={12} aria-hidden />
-              </a>
+              <GhLink v={v} href={v.issue.url} className="inline-flex items-center gap-1 hover:text-text" icon={<ArrowUpRight size={12} aria-hidden />}>
+                <HashIcon size={13} aria-hidden /> Issue {v.issue.number}: {v.issue.title}
+              </GhLink>
               <span>Maintainer @{v.maintainer.login}</span>
             </p>
           </div>
@@ -72,6 +72,13 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           </div>
         </div>
       </div>
+
+      {v.rehearsal && (
+        <Callout tone="blue" title={<span className="inline-flex items-center gap-1.5"><History size={14} aria-hidden /> Testnet rehearsal on QDay Aevum</span>}>
+          This bounty ran end to end with Bountwin&apos;s built-in GitHub, so the repository, issue and pull requests are demo records and are not linked.
+          The escrow, the attestations and both payouts are real Aevum transactions: every amount below is read from the contract and every tx opens in the explorer.
+        </Callout>
+      )}
 
       {/* ---------- priority strip */}
       <section className="card overflow-hidden" aria-label="Summary">
@@ -166,9 +173,9 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
           {v.pr ? (
             <dl className="grid gap-2 text-[0.8125rem]">
               <Term k="PR">
-                <a href={v.pr.htmlUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-mint">
-                  #{v.pr.number} {v.pr.title} <ExternalLink size={12} aria-hidden />
-                </a>
+                <GhLink v={v} href={v.pr.htmlUrl} className="inline-flex items-center gap-1 hover:text-mint" icon={<ExternalLink size={12} aria-hidden />}>
+                  #{v.pr.number} {v.pr.title}
+                </GhLink>
               </Term>
               <Term k="State">{v.pr.mergedAt ? <Pill tone="blue" icon={<GitMerge size={12} aria-hidden />}>Merged {ago(Date.parse(v.pr.mergedAt) / 1000)}</Pill> : <Pill>{v.pr.state === "open" ? "Open" : "Closed"}</Pill>}</Term>
               <Term k="Target"><span className="font-mono">{v.pr.baseRef}</span></Term>
@@ -193,9 +200,11 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
                     {r.dismissed && <Pill tone="red">Dismissed</Pill>}
                     {r.stale && !r.dismissed && <Pill tone="amber" icon={<CircleAlert size={12} aria-hidden />}>Stale: new commits</Pill>}
                     <span className="font-mono text-faint">{r.commitSha.slice(0, 7)}</span>
-                    <a href={r.htmlUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-muted hover:text-mint">
-                      On GitHub <ExternalLink size={12} aria-hidden />
-                    </a>
+                    {!v.rehearsal && (
+                      <a href={r.htmlUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-muted hover:text-mint">
+                        On GitHub <ExternalLink size={12} aria-hidden />
+                      </a>
+                    )}
                   </div>
                   {r.summary && <p className="text-muted">&ldquo;{r.summary}&rdquo;</p>}
                   <dl className="grid gap-2">
@@ -260,6 +269,16 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
 
 /* ---------------------------------------------------------------------- pieces */
 
+/** GitHub link, or plain text for rehearsal records whose repository only existed in the built-in GitHub. */
+function GhLink({ v, href, className, icon, children }: { v: BountyView; href: string; className?: string; icon?: ReactNode; children: ReactNode }) {
+  if (v.rehearsal) return <span className={cx(className, "hover:text-inherit")} title="Demo record from the testnet rehearsal">{children}</span>;
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className={className}>
+      {children} {icon}
+    </a>
+  );
+}
+
 function Term({ k, children }: { k: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -310,7 +329,7 @@ function ShareCard({ v, s }: { v: BountyView; s: ShareView }) {
   return (
     <article className="card grid gap-4 p-5" aria-label={`${s.role} share`}>
       <div className="flex items-start gap-3">
-        <Avatar login={s.login} size={36} github={me?.mode === "live"} />
+        <Avatar login={s.login} size={36} github={me?.mode === "live" && !v.rehearsal} />
         <div className="min-w-0 flex-1">
           <p className="text-xs capitalize text-faint">{s.role}</p>
           <p className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-text">
@@ -691,7 +710,7 @@ function ProofPanel({ v, tx }: { v: BountyView; tx: ReturnType<typeof useTx> }) 
               ) : (
                 <dl className="grid gap-1.5">
                   <Term k="PR">
-                    <a href={p.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-mint">#{p.prNumber} <ExternalLink size={12} aria-hidden /></a>
+                    <GhLink v={v} href={p.prUrl} className="inline-flex items-center gap-1 hover:text-mint" icon={<ExternalLink size={12} aria-hidden />}>#{p.prNumber}</GhLink>
                   </Term>
                   <Term k="Commit"><span className="font-mono">{p.commitSha.slice(0, 7)}</span></Term>
                   <Term k="CI">

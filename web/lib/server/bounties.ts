@@ -9,7 +9,7 @@ import { GitHubError, getIssue, getPull, getRepo, getUserByLogin, listReviews, r
 import { chainNow, eventsFor, indexEscrow, readOnchain, reconcileTxs, type ChainEventRow, type OnchainBounty } from "./indexer";
 import { HttpError, randomId, requireWallet, type SessionUser } from "./session";
 import { attestorAddress } from "./attestor";
-import { agentLogins } from "./github";
+import { agentLogins, isRehearsal } from "./github";
 import { checkFix, proofsOf, retryRepro } from "./proofs";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -546,13 +546,15 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
   let chainError: string | null = null;
   let oc: OnchainBounty | null = null;
 
+  const rehearsal = isRehearsal(b.repo_full_name);
   if (opts.sync !== false && b.status !== "cancelled") {
-    const [idx] = await Promise.all([indexEscrow(), syncGithub(b, viewer?.access_token)]);
+    // Rehearsal records have no real repository to sync with; their chain state still refreshes.
+    const [idx] = await Promise.all([indexEscrow(), rehearsal ? null : syncGithub(b, viewer?.access_token)]);
     if (!idx.ok) {
       chainOk = false;
       chainError = idx.error;
     }
-    if (b.payout_mode === "proof" && b.status === "funded") {
+    if (b.payout_mode === "proof" && b.status === "funded" && !rehearsal) {
       try {
         await retryRepro(b);
         await checkFix(b, viewer?.access_token);
@@ -707,6 +709,7 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
     viewer: { roles: rolesOf(b, viewer), login: viewer?.login ?? null, wallet: viewer?.wallet ?? null },
     sync: { githubAt: b.last_github_sync_at, githubError: b.last_github_error, chainOk, chainError, at: t },
     createdAt: b.created_at,
+    rehearsal,
   };
 }
 
@@ -764,6 +767,7 @@ async function proofSummary(b: BountyRow, s: Shares) {
 
 export async function listBounties(viewer: SessionUser | null, t = now()): Promise<BountySummary[]> {
   const rows = await all<BountyRow>("SELECT * FROM bounties WHERE chain_id = ? AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 200", chain.id);
+  const agents = agentLogins();
   return Promise.all(rows.map(async (b) => {
     const s = sharesFromEvents(await eventsFor(b.funding_id));
     const acc = await accepted(b.id, b.version);
@@ -786,8 +790,9 @@ export async function listBounties(viewer: SessionUser | null, t = now()): Promi
       : phase === "settled" ? "Settled" : phase === "closed" ? "Closed" : pr?.merged_at ? "Merged, awaiting payout" : latest ? (stale ? "Needs a fresh review" : "Review awaiting approval") : pr ? "In review" : "Waiting for a PR";
     return {
       id: b.id, title: b.title, repo: b.repo_full_name, issueNo: b.issue_no, totalUnits: b.total_units,
-      developer: { login: b.developer_login, amount: developer.toString(), share: s.developer },
-      reviewer: { login: b.reviewer_login, amount: reviewer.toString(), share: s.reviewer },
+      developer: { login: b.developer_login, amount: developer.toString(), share: s.developer, isAgent: agents.has(b.developer_login.toLowerCase()) },
+      reviewer: { login: b.reviewer_login, amount: reviewer.toString(), share: s.reviewer, isAgent: agents.has(b.reviewer_login.toLowerCase()) },
+      reviewerBps: b.reviewer_bps, createdAt: b.created_at, rehearsal: isRehearsal(b.repo_full_name),
       phase, nextAction: b.payout_mode === "proof" && phase === "active" ? await proofSummary(b, s) : next, expiresAt: b.expires_at, roles, needs,
       payoutMode: b.payout_mode,
     };

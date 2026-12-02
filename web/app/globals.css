@@ -81,8 +81,9 @@ input, textarea, select { caret-color: var(--color-mint); }
 * { scrollbar-width: thin; scrollbar-color: rgb(243 245 247 / 0.16) transparent; }
 a { text-underline-offset: 3px; }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
-h1, h2, h3 { text-wrap: balance; }
-p { text-wrap: pretty; }
+h1, h2, h3 { text-wrap-style: balance; }
+/* -style only: the text-wrap shorthand would also reset wrapping and break `truncate`. */
+p { text-wrap-style: pretty; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

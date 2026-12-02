@@ -43,6 +43,10 @@ export class GitHubError extends Error {
   }
 }
 
+/** Org of the built-in GitHub. In live mode its bounties are rehearsal records: on-chain payouts are real, the repo is not. */
+export const FIXTURE_ORG = "bountwin-labs";
+export const isRehearsal = (repo: string) => githubMode() === "live" && repo.toLowerCase().startsWith(`${FIXTURE_ORG}/`);
+
 export const githubMode = (): "live" | "fixture" =>
   process.env.GITHUB_MODE === "live" || (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_MODE !== "fixture")
     ? "live"
