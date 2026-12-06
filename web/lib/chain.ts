@@ -26,7 +26,7 @@ const env = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
 const KEY: ChainKey = env(process.env.NEXT_PUBLIC_CHAIN) === "local" ? "local" : "aevum";
 
 /** BountwinBudget on Aevum (deployments/aevum.json). Public addresses, so the hosted app needs no extra env. */
-const AEVUM_BUDGET = { address: null as Address | null, startBlock: "0" };
+const AEVUM_BUDGET = { address: "0xACba899D272B7C4eac763A9a68a58D1e205f378c" as Address | null, startBlock: "5024328" };
 
 const MANIFESTS: Record<ChainKey, ChainManifest> = {
   aevum: {

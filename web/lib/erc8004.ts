@@ -9,7 +9,11 @@ import { chain } from "./chain";
 const env = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
 
 /** Recorded in deployments/aevum.json after deploying; null means "not deployed on this chain". */
-const AEVUM_REGISTRIES = { identity: null as Address | null, reputation: null as Address | null, startBlock: "0" };
+const AEVUM_REGISTRIES = {
+  identity: "0x3e546249396cE5024172cE757fdE206B3f1fe16C" as Address | null,
+  reputation: "0x69213825454f4F2E874C4A341895D8B7d656eB94" as Address | null,
+  startBlock: "5024364",
+};
 
 export const erc8004 = {
   identity: (env(process.env.NEXT_PUBLIC_ERC8004_IDENTITY_REGISTRY) as Address | undefined) ?? (chain.key === "aevum" ? AEVUM_REGISTRIES.identity : null),

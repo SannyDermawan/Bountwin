@@ -6,5 +6,28 @@
   "escrow": "0x4Bca0f1deb795f84CA23F475F3ffE39677a75716",
   "startBlock": 4553570,
   "deployer": "0x04B6283d4f4c626a65C1507feeBCED4af8c5f476",
-  "abi": "contracts/out/BountwinEscrow.sol/BountwinEscrow.json"
+  "abi": "contracts/out/BountwinEscrow.sol/BountwinEscrow.json",
+  "budget": {
+    "address": "0xACba899D272B7C4eac763A9a68a58D1e205f378c",
+    "deployTx": "0x8403e52d3c45c1c97d0db39e30e84b004768fde5dcae80bd7ec1a2d26e5741ff",
+    "block": 5024335,
+    "startBlock": 5024328,
+    "deployer": "0x04B6283d4f4c626a65C1507feeBCED4af8c5f476",
+    "commit": "6c6f445",
+    "abi": "contracts/out/BountwinBudget.sol/BountwinBudget.json"
+  },
+  "erc8004": {
+    "note": "No ERC-8004 registries existed on Aevum; these are non-upgradeable ports of the reference implementation (erc-8004/erc-8004-contracts v2.0.0)",
+    "identity": {
+      "address": "0x3e546249396cE5024172cE757fdE206B3f1fe16C",
+      "deployTx": "0xff97805424401737daeea2cf19520a83f18647b09c544029baf5a30ea09e57c3"
+    },
+    "reputation": {
+      "address": "0x69213825454f4F2E874C4A341895D8B7d656eB94",
+      "deployTx": "0xd89fa6a1aacd5d8d51c53893215ffeb7779e377eb09cda8b1570e98566737165"
+    },
+    "startBlock": 5024364,
+    "deployer": "0x04B6283d4f4c626a65C1507feeBCED4af8c5f476",
+    "commit": "6c6f445"
+  }
 }
