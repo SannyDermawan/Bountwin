@@ -1,5 +1,5 @@
 import { body, handle } from "@/lib/server/api";
-import { acceptTerms, attachReview, linkPull, loadBounty, prepareFund, prepareRelease, recordTx } from "@/lib/server/bounties";
+import { acceptTerms, attachReview, fundNowFromBudget, linkPull, loadBounty, prepareFund, prepareRelease, recordTx } from "@/lib/server/bounties";
 import { HttpError, requireUser } from "@/lib/server/session";
 import { submitRepro } from "@/lib/server/proofs";
 import type { TxKind } from "@/lib/chain";
@@ -38,6 +38,8 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
       return { ok: true };
     case "sync":
       return loadBounty(id, u);
+    case "fundBudget":
+      return fundNowFromBudget(u, id);
   }
   throw new HttpError(404, "Unknown action");
 });

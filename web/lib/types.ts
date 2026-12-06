@@ -119,6 +119,23 @@ export type BountyView = {
   proofSpec: { testPath: string; testName: string; expectedFailure: string; attestor: string } | null;
   proofs: ProofView[];
   attestor: { address: string | null; isBountwin: boolean };
+  /** How the bounty is funded: from the maintainer's wallet, or by the Bountwin keeper from their BountwinBudget. */
+  funding: { source: "wallet" | "budget"; via: "wallet" | "budget" | null; budgetError: string | null; budget: string | null; keeper: string | null };
+  /** The reviewer's ERC-8004 identity, when the terms name one. Read from the registries on-chain. */
+  reviewerAgent: {
+    agentId: string;
+    minFeedback: number;
+    registry: string | null;
+    reputation: string | null;
+    owner: string | null;
+    ownsReviewerWallet: boolean;
+    name: string | null;
+    registrationTx: string | null;
+    feedback: { count: number; average: number | null; raters: number };
+    ratedByMaintainer: { tx: string; value: number | null } | null;
+    tag: string;
+    canRate: boolean;
+  } | null;
 };
 
 export type BountySummary = {
@@ -138,4 +155,6 @@ export type BountySummary = {
   roles: Role[];
   needs: ("review" | "revision" | "approval")[];
   payoutMode: "manual" | "proof";
+  fundingSource: "wallet" | "budget";
+  reviewerAgentId: string | null;
 };

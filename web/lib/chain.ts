@@ -16,11 +16,17 @@ export type ChainManifest = {
   token: { address: Address; symbol: string; decimals: number };
   escrow: Address | null;
   startBlock: bigint;
+  /** BountwinBudget (scoped session keys over a maintainer's deposit), when deployed on this chain. */
+  budget: Address | null;
+  budgetStartBlock: bigint;
 };
 
 const env = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
 
 const KEY: ChainKey = env(process.env.NEXT_PUBLIC_CHAIN) === "local" ? "local" : "aevum";
+
+/** BountwinBudget on Aevum (deployments/aevum.json). Public addresses, so the hosted app needs no extra env. */
+const AEVUM_BUDGET = { address: null as Address | null, startBlock: "0" };
 
 const MANIFESTS: Record<ChainKey, ChainManifest> = {
   aevum: {
@@ -35,6 +41,8 @@ const MANIFESTS: Record<ChainKey, ChainManifest> = {
     token: { address: "0x456569838f1d43009A91ebA4263147Afd7233483", symbol: "tUSD8", decimals: 6 },
     escrow: (env(process.env.NEXT_PUBLIC_ESCROW_ADDRESS) as Address) ?? null,
     startBlock: BigInt(env(process.env.NEXT_PUBLIC_ESCROW_START_BLOCK) ?? "0"),
+    budget: (env(process.env.NEXT_PUBLIC_BUDGET_ADDRESS) as Address) ?? AEVUM_BUDGET.address,
+    budgetStartBlock: BigInt(env(process.env.NEXT_PUBLIC_BUDGET_START_BLOCK) ?? AEVUM_BUDGET.startBlock),
   },
   local: {
     key: "local",
@@ -52,6 +60,8 @@ const MANIFESTS: Record<ChainKey, ChainManifest> = {
     },
     escrow: (env(process.env.NEXT_PUBLIC_ESCROW_ADDRESS) as Address) ?? null,
     startBlock: BigInt(env(process.env.NEXT_PUBLIC_ESCROW_START_BLOCK) ?? "0"),
+    budget: (env(process.env.NEXT_PUBLIC_BUDGET_ADDRESS) as Address) ?? null,
+    budgetStartBlock: BigInt(env(process.env.NEXT_PUBLIC_BUDGET_START_BLOCK) ?? "0"),
   },
 };
 
@@ -138,6 +148,73 @@ export const erc20Abi = parseAbi([
   "function DOMAIN_SEPARATOR() view returns (bytes32)",
   "function decimals() view returns (uint8)",
 ]);
+
+export const budgetAbi = parseAbi([
+  "struct Terms { bytes32 termsHash; address developer; address reviewer; address attestor; uint256 total; uint16 reviewerBps; uint64 expiresAt; }",
+  "struct Session { uint128 capPerPeriod; uint128 maxPerBounty; uint128 spentInPeriod; uint64 periodSeconds; uint64 periodStart; uint64 expiresAt; uint64 maxBountyDuration; address attestor; bool revoked; }",
+  "function escrow() view returns (address)",
+  "function token() view returns (address)",
+  "function balanceOf(address owner) view returns (uint256)",
+  "function totalBalance() view returns (uint256)",
+  "function bountyOwner(bytes32 id) view returns (address)",
+  "function refundCredited(bytes32 id) view returns (bool)",
+  "function sessionOf(address owner, address key) view returns (Session)",
+  "function availableToFund(address owner, address key) view returns (uint256)",
+  "function deposit(uint256 amount)",
+  "function depositWithPermit(uint256 amount, uint256 deadline, uint8 v, bytes32 r, bytes32 s)",
+  "function withdraw(uint256 amount, address to)",
+  "function setSession(address key, uint128 capPerPeriod, uint128 maxPerBounty, uint64 periodSeconds, uint64 expiresAt, uint64 maxBountyDuration, address attestor)",
+  "function revokeSession(address key)",
+  "function releaseReview(bytes32 id, bytes32 evidenceHash)",
+  "function releaseDeveloper(bytes32 id, bytes32 mergeEvidenceHash)",
+  "function fundBounty(address owner, bytes32 id, Terms t)",
+  "function reclaimExpired(bytes32 id)",
+  "event Deposited(address indexed owner, uint256 amount)",
+  "event Withdrawn(address indexed owner, address indexed to, uint256 amount)",
+  "event SessionSet(address indexed owner, address indexed key, uint128 capPerPeriod, uint128 maxPerBounty, uint64 periodSeconds, uint64 expiresAt, uint64 maxBountyDuration, address attestor)",
+  "event SessionRevoked(address indexed owner, address indexed key)",
+  "event BountyFunded(address indexed owner, address indexed key, bytes32 indexed id, uint256 total)",
+  "event ReleasedByOwner(address indexed owner, bytes32 indexed id, uint8 kind)",
+  "event RefundCredited(address indexed owner, bytes32 indexed id, uint256 amount)",
+  "error ZeroAddress()",
+  "error ZeroValue()",
+  "error TokenMismatch()",
+  "error TransferMismatch()",
+  "error InsufficientBalance()",
+  "error InvalidSession()",
+  "error NoSession()",
+  "error SessionIsRevoked()",
+  "error SessionExpired()",
+  "error OverMaxPerBounty()",
+  "error OverPeriodCap()",
+  "error WrongAttestor()",
+  "error RecipientIsKeyOrOwner()",
+  "error BountyTooLong()",
+  "error AlreadyFunded()",
+  "error NotBountyOwner()",
+  "error UnknownBounty()",
+  "error AlreadyCredited()",
+  "error NothingToReclaim()",
+  "error AllowanceLeft()",
+]);
+
+/** Plain-language reasons for BountwinBudget and escrow reverts, shown to maintainers. */
+export const BUDGET_ERRORS: Record<string, string> = {
+  NoSession: "The keeper has no session on this budget. Create one on the Budget page.",
+  SessionIsRevoked: "The budget session was revoked. Create a new session to fund from the budget again.",
+  SessionExpired: "The budget session has expired. Create a new session on the Budget page.",
+  OverMaxPerBounty: "This bounty is larger than the session's maximum per bounty.",
+  OverPeriodCap: "This bounty would exceed the session's spending cap for the current period.",
+  InsufficientBalance: "The budget balance is too low for this bounty. Deposit more on the Budget page.",
+  WrongAttestor: "The bounty's attestor is not the one the session allows.",
+  RecipientIsKeyOrOwner: "The developer or reviewer wallet is the budget owner or the keeper.",
+  BountyTooLong: "The bounty's expiry is later than the session allows.",
+  AlreadyFunded: "This bounty was already funded from the budget.",
+  IdAlreadyUsed: "This bounty is already funded on the escrow.",
+  NotBountyOwner: "Only the budget owner who funded this bounty can release it.",
+  NothingToReclaim: "Nothing was refunded for this bounty.",
+  AlreadyCredited: "The refund was already returned to the budget.",
+};
 
 export type TxKind = "approve" | "fund" | "releaseReview" | "releaseDeveloper" | "refund";
 export type HexHash = Hex;

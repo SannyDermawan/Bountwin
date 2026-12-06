@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Bot, Check, FlaskConical, Info, UserCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Check, FlaskConical, Info, PiggyBank, UserCheck, Wallet } from "lucide-react";
 import { ApiError, api } from "@/lib/client/api";
 import { AmountError, formatAmount, parseAmount, parsePercent, splitAmount } from "@/lib/money";
 import type { BountyView } from "@/lib/types";
@@ -27,13 +27,16 @@ type Form = {
   testName: string;
   expectedFailure: string;
   attestor: string;
+  fundingSource: "wallet" | "budget";
+  reviewerAgentId: string;
+  minReviewerFeedback: string;
 };
 
 const STEPS = ["Issue", "Roles & terms", "Preview"] as const;
 const FIELD_STEP: Record<string, number> = {
   repo: 0, issueNo: 0, title: 0, acceptanceCriteria: 0, baseBranch: 0,
   developerLogin: 1, developerAddress: 1, reviewerLogin: 1, reviewerAddress: 1, total: 1, reviewerPercent: 1, expiresAt: 1, amount: 1,
-  testPath: 1, testName: 1, expectedFailure: 1, attestor: 1,
+  testPath: 1, testName: 1, expectedFailure: 1, attestor: 1, fundingSource: 1, reviewerAgentId: 1, minReviewerFeedback: 1,
 };
 
 const toUtcInput = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 16);
@@ -57,11 +60,14 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
           reviewerPercent: String(edit.reviewerBps / 100), expiresAt: toUtcInput(edit.expiresAt),
           payoutMode: edit.payoutMode, testPath: edit.proofSpec?.testPath ?? "", testName: edit.proofSpec?.testName ?? "",
           expectedFailure: edit.proofSpec?.expectedFailure ?? "", attestor: edit.proofSpec?.attestor ?? "",
+          fundingSource: edit.funding.source, reviewerAgentId: edit.reviewerAgent?.agentId ?? "",
+          minReviewerFeedback: String(edit.reviewerAgent?.minFeedback ?? 0),
         }
       : {
           repo: "", issueNo: "", title: "", acceptanceCriteria: "", baseBranch: "main", developerLogin: "", developerAddress: "",
           reviewerLogin: "", reviewerAddress: "", total: "100", reviewerPercent: "20", expiresAt: toUtcInput(Math.floor(Date.now() / 1000) + 14 * 86400),
           payoutMode: "proof", testPath: "", testName: "", expectedFailure: "", attestor: "",
+          fundingSource: "wallet", reviewerAgentId: "", minReviewerFeedback: "0",
         },
   );
   const set = (k: keyof Form) => (e: { target: { value: string } }) => {
@@ -79,10 +85,12 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
       .catch(() => setRepos([]));
   }, [me?.user, edit]);
 
-  const [server, setServer] = useState<{ attestor: string | null; relayer: string | null } | null>(null);
+  type Server = { attestor: string | null; relayer: string | null; budget?: string | null; keeper?: string | null; erc8004?: { identity: string | null } };
+  const [server, setServer] = useState<Server | null>(null);
   useEffect(() => {
-    api<{ attestor: string | null; relayer: string | null }>("/api/attestor").then(setServer).catch(() => setServer({ attestor: null, relayer: null }));
+    api<Server>("/api/attestor").then(setServer).catch(() => setServer({ attestor: null, relayer: null }));
   }, []);
+  const budgetReady = !!server?.budget && !!server?.keeper;
 
   const lookupIssue = async () => {
     if (!f.repo || !f.issueNo) return;
@@ -129,6 +137,14 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
         if (!f.expectedFailure.trim()) e.expectedFailure = "Describe the failure that proves the bug";
         if (f.attestor.trim() && !/^0x[0-9a-fA-F]{40}$/.test(f.attestor.trim())) e.attestor = "Enter a 0x address or leave it empty";
         if (!f.attestor.trim() && !server?.attestor) e.attestor = "This server has no attestor; enter one";
+        if (f.reviewerAgentId.trim() && !/^#?\d{1,30}$/.test(f.reviewerAgentId.trim())) e.reviewerAgentId = "Enter the agent's ERC-8004 id, a whole number";
+        if (!/^\d{1,4}$/.test(f.minReviewerFeedback.trim() || "0")) e.minReviewerFeedback = "Enter a whole number";
+        else if (Number(f.minReviewerFeedback || 0) > 0 && !f.reviewerAgentId.trim()) e.reviewerAgentId = "A minimum number of ratings needs an agent id";
+      }
+      if (f.fundingSource === "budget") {
+        if (f.payoutMode !== "proof") e.fundingSource = "Funding from a budget needs Pay on CI proof";
+        else if (f.attestor.trim() && server?.attestor && f.attestor.trim().toLowerCase() !== server.attestor.toLowerCase())
+          e.fundingSource = "Funding from a budget uses this server's attestor; leave the attestor empty";
       }
     }
     setErrors(e);
@@ -138,7 +154,11 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
   const save = async () => {
     setSaving(true);
     setFormError(null);
-    const body = { ...f, issueNo: Number(f.issueNo), expiresAt: fromUtcInput(f.expiresAt) };
+    const body = {
+      ...f, issueNo: Number(f.issueNo), expiresAt: fromUtcInput(f.expiresAt),
+      reviewerAgentId: f.payoutMode === "proof" ? f.reviewerAgentId.trim().replace(/^#/, "") || null : null,
+      minReviewerFeedback: f.payoutMode === "proof" && f.reviewerAgentId.trim() ? Number(f.minReviewerFeedback || 0) : 0,
+    };
     try {
       const r = edit
         ? await api<{ id: string }>(`/api/bounties/${edit.id}`, { method: "PATCH", body: { ...body, version: edit.version } })
@@ -312,7 +332,56 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
                       <Bot size={15} className="mt-0.5 shrink-0 text-faint" aria-hidden />
                       The reviewer can be an AI agent with its own GitHub account and wallet, like <span className="font-mono text-text">repro-agent</span>. It is paid on the same evidence as a person.
                     </p>
+                    {server?.erc8004?.identity && (
+                      <>
+                        <Field id="reviewerAgentId" label="Reviewer's ERC-8004 agent id (optional)" error={errors.reviewerAgentId} hint="The reviewer's wallet must own this agent in the Identity Registry to accept.">
+                          <input className="field num" inputMode="numeric" placeholder="none" value={f.reviewerAgentId} onChange={set("reviewerAgentId")} {...ids("reviewerAgentId")} />
+                        </Field>
+                        <Field id="minReviewerFeedback" label="Minimum Bountwin ratings" error={errors.minReviewerFeedback} hint="0 accepts a new agent. Ratings are read from the Reputation Registry.">
+                          <input className="field num" inputMode="numeric" value={f.minReviewerFeedback} onChange={set("minReviewerFeedback")} {...ids("minReviewerFeedback")} />
+                        </Field>
+                      </>
+                    )}
                   </div>
+                )}
+              </fieldset>
+              <fieldset className="grid gap-3">
+                <legend className="mb-2 text-sm font-medium text-text">Who pays</legend>
+                <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Funding source">
+                  {([
+                    ["wallet", Wallet, "From my wallet", "You sign once to lock the money when both contributors have accepted.", true],
+                    ["budget", PiggyBank, "From my budget", budgetReady
+                      ? "The Bountwin keeper funds it from your BountwinBudget as soon as both accept, within the cap and expiry you set. No signature per bounty."
+                      : "Not available on this server: no budget contract or keeper is configured.", budgetReady],
+                  ] as const).map(([src, Icon, title, body, enabled]) => (
+                    <button
+                      key={src}
+                      type="button"
+                      role="radio"
+                      aria-checked={f.fundingSource === src}
+                      disabled={!enabled}
+                      onClick={() => {
+                        setF((x) => ({ ...x, fundingSource: src }));
+                        setErrors((x) => ({ ...x, fundingSource: "" }));
+                      }}
+                      className={cx(
+                        "grid gap-1.5 rounded-xl p-4 text-left ring-1 ring-inset transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                        f.fundingSource === src ? "bg-white/[0.05] ring-white/25" : "ring-line hover:bg-white/[0.02]",
+                      )}
+                    >
+                      <span className="flex items-center gap-2 text-sm font-medium text-text">
+                        <Icon size={15} aria-hidden className={f.fundingSource === src ? "text-mint" : "text-muted"} /> {title}
+                      </span>
+                      <span className="text-[0.8125rem] leading-relaxed text-muted">{body}</span>
+                    </button>
+                  ))}
+                </div>
+                {errors.fundingSource && <p id="fundingSource-error" className="text-[0.8125rem] text-red">{errors.fundingSource}</p>}
+                {f.fundingSource === "budget" && (
+                  <p className="text-[0.8125rem] text-muted">
+                    Manage the deposit, the cap and the keeper&apos;s session on the{" "}
+                    <a href="/app/budget" className="text-text underline underline-offset-2">Budget page</a>. You can revoke the keeper there in one transaction.
+                  </p>
                 )}
               </fieldset>
               {!preview.error && "reviewer" in preview && (
@@ -357,16 +426,28 @@ export function CreateBounty({ edit }: { edit?: BountyView }) {
                       Reviewer: fails with <span className="font-mono text-text">{f.expectedFailure}</span> on the current code. Developer: the same file passes after the merge.
                     </p>
                     <p>Attestor <span className="font-mono text-text">{(f.attestor.trim() || server?.attestor || "").slice(0, 10)}…</span></p>
+                    {f.reviewerAgentId.trim() && (
+                      <p>
+                        Reviewer must own ERC-8004 agent <span className="font-mono text-text">#{f.reviewerAgentId.trim().replace(/^#/, "")}</span>
+                        {Number(f.minReviewerFeedback || 0) > 0 && <> with at least {Number(f.minReviewerFeedback)} Bountwin rating{Number(f.minReviewerFeedback) === 1 ? "" : "s"}</>}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[0.8125rem] text-muted">You approve each payout from your wallet.</p>
                 )}
+                <p className="text-[0.8125rem] text-muted">
+                  {f.fundingSource === "budget" ? "Funded from your budget by the Bountwin keeper once both accept" : "Funded from your wallet"}
+                </p>
                 <p className="text-[0.8125rem] text-muted">Expires {utc(fromUtcInput(f.expiresAt))}</p>
               </div>
               <div className="flex gap-3 rounded-xl bg-white/[0.03] p-4 text-[0.8125rem] text-muted ring-1 ring-inset ring-line">
                 <Info size={16} className="mt-0.5 shrink-0 text-blue" aria-hidden />
                 <p>
-                  Saving creates {edit ? `terms v${edit.version + 1} and resets both acceptances` : "a draft"}. Both contributors then sign in, verify their wallets and accept. You fund afterwards, and from then on the terms are locked. Unpaid shares return to your wallet after expiry; evidence you have not approved by then does not stop the refund.
+                  Saving creates {edit ? `terms v${edit.version + 1} and resets both acceptances` : "a draft"}. Both contributors then sign in, verify their wallets and accept.{" "}
+                  {f.fundingSource === "budget"
+                    ? "The keeper then funds it from your budget, and from then on the terms are locked. Unpaid shares return to your budget after expiry."
+                    : "You fund afterwards, and from then on the terms are locked. Unpaid shares return to your wallet after expiry; evidence you have not approved by then does not stop the refund."}
                 </p>
               </div>
             </div>

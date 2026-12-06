@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, Bot, Check, FlaskConical, History, Inbox, Lock, Plus, RefreshCw, Search, Undo2, UserCheck } from "lucide-react";
+import { ArrowRight, Bot, Check, FlaskConical, History, Inbox, Lock, PiggyBank, Plus, RefreshCw, Search, ShieldCheck, Undo2, UserCheck } from "lucide-react";
 import { api } from "@/lib/client/api";
 import { formatAmount } from "@/lib/money";
 import type { BountySummary, Phase, Tone } from "@/lib/types";
@@ -129,6 +129,16 @@ function BountyCard({ b }: { b: BountySummary }) {
               <Amount units={b.totalUnits} />
             </p>
             <div className="flex flex-wrap gap-1.5">
+              {b.fundingSource === "budget" && (
+                <Chip icon={<PiggyBank size={12} aria-hidden />} title="Funded by the Bountwin keeper from the maintainer's capped, revocable BountwinBudget">
+                  From a budget
+                </Chip>
+              )}
+              {b.reviewerAgentId !== null && (
+                <Chip icon={<ShieldCheck size={12} aria-hidden />} title="The reviewer must own this ERC-8004 agent identity">
+                  ERC-8004 #{b.reviewerAgentId}
+                </Chip>
+              )}
               {b.rehearsal && (
                 <Chip icon={<History size={12} aria-hidden />} title="Recorded on QDay Aevum with Bountwin's built-in GitHub: the payouts are real transactions, the repository is a demo">
                   Testnet rehearsal

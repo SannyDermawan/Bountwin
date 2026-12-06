@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowUpRight, Bot, Check, ChevronDown, CircleAlert, Clock3, ExternalLink, FlaskConical, GitMerge, History, Lock, MessageSquareCheck, Pencil,
-  RefreshCw, Undo2, UserCheck, X,
+  PiggyBank, RefreshCw, ShieldCheck, Star, Undo2, UserCheck, X,
 } from "lucide-react";
 import type { Hash } from "viem";
-import { chain, erc20Abi, escrowAbi, explorerTx, shortHex, type ShareStatus } from "@/lib/chain";
+import { budgetAbi, chain, erc20Abi, escrowAbi, explorerAddress, explorerTx, shortHex, type ShareStatus } from "@/lib/chain";
+import { bountyFeedbackTag, reputationAbi } from "@/lib/erc8004";
 import { ApiError, api } from "@/lib/client/api";
-import { useTx, type TxState } from "@/lib/client/use-tx";
+import { useTx, useWalletTx, type TxState } from "@/lib/client/use-tx";
 import { publicClient, signPermit } from "@/lib/client/wallet";
 import { formatAmount } from "@/lib/money";
 import type { BountyView, FundArgs, ShareView } from "@/lib/types";
@@ -120,6 +121,7 @@ export function BountyDetail({ initial }: { initial: BountyView }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="grid min-w-0 gap-6">
           <Steps v={v} tx={tx} />
+          {v.reviewerAgent && <AgentPanel v={v} refresh={refresh} />}
           <Deal v={v} />
         </div>
         <aside className="grid min-w-0 gap-6">
@@ -232,6 +234,7 @@ function ShareColumn({ v, s, pct, job }: { v: BountyView; s: ShareView; pct: num
               <Bot size={11} aria-hidden /> AI agent
             </p>
           )}
+          {s.role === "reviewer" && v.reviewerAgent && <AgentBadge a={v.reviewerAgent} />}
         </div>
       </div>
     </article>
@@ -270,6 +273,12 @@ function Facts({ v, syncing, error, onRetry }: { v: BountyView; syncing: boolean
         {proof ? <FlaskConical size={14} aria-hidden className="text-faint" /> : <UserCheck size={14} aria-hidden className="text-faint" />}
         {proof ? "Paid when CI proves the work" : "Paid when the maintainer approves"}
       </span>
+      {(v.funding.via ?? v.funding.source) === "budget" && (
+        <span className="inline-flex items-center gap-1.5">
+          <PiggyBank size={14} aria-hidden className="text-faint" />
+          {v.funding.via === "budget" ? "Funded from the maintainer's budget" : "Funds from the maintainer's budget"}
+        </span>
+      )}
       <span className="inline-flex items-center gap-1.5">
         <Clock3 size={14} aria-hidden className="text-faint" />
         Deadline {day(v.expiresAt)}
@@ -552,6 +561,9 @@ function Deal({ v }: { v: BountyView }) {
     ["Deadline", day(v.expiresAt)],
     ["Target branch", <span key="b" className="font-mono">{v.baseBranch}</span>],
     ["Terms", `Version ${v.version}`],
+    ...(v.reviewerAgent
+      ? ([["Reviewer identity", `ERC-8004 agent #${v.reviewerAgent.agentId}${v.reviewerAgent.minFeedback ? `, ${v.reviewerAgent.minFeedback}+ ratings` : ""}`]] as [string, ReactNode][])
+      : []),
   ];
   return (
     <section aria-labelledby="deal-h" className="card p-5 sm:p-6">
@@ -708,6 +720,95 @@ function Activity({ v }: { v: BountyView }) {
   );
 }
 
+/* ---------------------------------------------------------------------- ERC-8004 reviewer identity */
+
+function AgentBadge({ a }: { a: NonNullable<BountyView["reviewerAgent"]> }) {
+  const href = a.registrationTx ? explorerTx(a.registrationTx) : a.registry ? explorerAddress(a.registry) : null;
+  const label = (
+    <>
+      <ShieldCheck size={11} aria-hidden /> ERC-8004 #{a.agentId}
+      {a.feedback.count > 0 && <span className="text-faint"> · {a.feedback.count} rating{a.feedback.count === 1 ? "" : "s"}{a.feedback.average !== null && `, avg ${a.feedback.average}`}</span>}
+    </>
+  );
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" title={a.ownsReviewerWallet ? "Registered agent, owned by the reviewer wallet" : "This agent is not owned by the reviewer wallet"} className={cx("mt-0.5 flex items-center gap-1 text-[0.6875rem] hover:underline", a.ownsReviewerWallet ? "text-mint" : "text-amber")}>
+      {label}
+    </a>
+  ) : (
+    <p className={cx("mt-0.5 flex items-center gap-1 text-[0.6875rem]", a.ownsReviewerWallet ? "text-mint" : "text-amber")}>{label}</p>
+  );
+}
+
+function AgentPanel({ v, refresh }: { v: BountyView; refresh: () => Promise<void> }) {
+  const a = v.reviewerAgent!;
+  // A rating is not a bounty payment, so it is not recorded with the bounty's receipts.
+  const tx = useWalletTx(refresh);
+  const { wallet, issueFor } = useApp();
+  const [score, setScore] = useState(90);
+  const repro = v.proofs.find((p) => p.kind === "repro" && p.status === "verified");
+  const regHref = a.registrationTx ? explorerTx(a.registrationTx) : null;
+  return (
+    <section aria-label="Agent identity" className="card p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-semibold tracking-[-0.01em] text-text">
+            <ShieldCheck size={16} aria-hidden className="text-faint" /> The reviewer&apos;s on-chain identity
+          </h2>
+          <p className="mt-1 max-w-[40rem] text-[0.8125rem] leading-relaxed text-faint">
+            @{v.reviewer.login} is ERC-8004 agent #{a.agentId}{a.name ? ` (${a.name})` : ""}. Its track record is public: every maintainer who worked with it can leave a rating, and nobody can rate their own agent.
+          </p>
+        </div>
+        <Pill tone={a.ownsReviewerWallet ? "mint" : "amber"}>{a.ownsReviewerWallet ? "Owned by the reviewer wallet" : "Owner differs from the reviewer wallet"}</Pill>
+      </div>
+      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+        <div><dt className="text-xs text-faint">Bountwin ratings</dt><dd className="mt-1 text-[0.9375rem] text-text"><span className="num">{a.feedback.count}</span></dd></div>
+        <div><dt className="text-xs text-faint">Average</dt><dd className="mt-1 text-[0.9375rem] text-text">{a.feedback.average !== null ? <span className="num">{a.feedback.average} / 100</span> : "None yet"}</dd></div>
+        <div><dt className="text-xs text-faint">Required by these terms</dt><dd className="mt-1 text-[0.9375rem] text-text">{a.minFeedback ? `${a.minFeedback}+ ratings` : "Open to new agents"}</dd></div>
+        <div>
+          <dt className="text-xs text-faint">Registered</dt>
+          <dd className="mt-1 text-[0.9375rem] text-text">
+            {regHref ? <a href={regHref} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 hover:text-mint">View tx <ArrowUpRight size={12} aria-hidden /></a> : a.registry ? <span className="font-mono text-xs">{shortHex(a.registry)}</span> : "—"}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-4"><TxBanner state={tx.state} onClose={tx.reset} /></div>
+      {a.ratedByMaintainer ? (
+        <p className="mt-5 flex items-center gap-2 border-t border-line pt-4 text-[0.8125rem] text-muted">
+          <Check size={14} aria-hidden className="text-mint" /> You rated this agent {a.ratedByMaintainer.value !== null ? `${a.ratedByMaintainer.value} / 100` : ""} for this bounty.
+          {explorerTx(a.ratedByMaintainer.tx) && <a href={explorerTx(a.ratedByMaintainer.tx)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-muted hover:text-mint">View tx <ArrowUpRight size={12} aria-hidden /></a>}
+        </p>
+      ) : a.canRate && v.reviewer.share === "paid" && a.reputation ? (
+        <div className="mt-5 grid gap-3 border-t border-line pt-4">
+          <p className="text-sm font-medium text-text">Rate the agent&apos;s work on this bounty</p>
+          <p className="text-[0.8125rem] text-muted">Your rating is written to the ERC-8004 Reputation Registry from your wallet, tagged with this bounty and the reproduction&apos;s evidence hash. Other maintainers see it before they hire this agent.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="agent-score" className="sr-only">Score out of 100</label>
+            <input id="agent-score" type="range" min={0} max={100} step={5} value={score} onChange={(e) => setScore(Number(e.target.value))} className="w-48 accent-[var(--color-mint)]" />
+            <span className="num w-16 text-[0.9375rem] text-text">{score} / 100</span>
+            <WalletGate issue={issueFor(v.maintainer.address)}>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={tx.state.phase === "wallet" || tx.state.phase === "pending"}
+                onClick={() =>
+                  void tx.run("Rating", () =>
+                    wallet!.client.writeContract({
+                      address: a.reputation as Hash, abi: reputationAbi, functionName: "giveFeedback",
+                      args: [BigInt(a.agentId), BigInt(score), 0, a.tag, bountyFeedbackTag(chain.id, v.id), "", "", (repro?.evidenceHash ?? `0x${"0".repeat(64)}`) as Hash],
+                      account: wallet!.client.account ?? wallet!.address, chain: wallet!.client.chain,
+                    }),
+                  )
+                }
+              >
+                <Star size={14} aria-hidden /> Rate agent
+              </button>
+            </WalletGate>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------------- actions */
 
 function ActionBox({ title, children, tone }: { title: string; children: ReactNode; tone?: "mint" }) {
@@ -728,7 +829,7 @@ function ActionBox({ title, children, tone }: { title: string; children: ReactNo
   );
 }
 
-function TxBanner({ state, onClose }: { state: TxState; onClose: () => void }) {
+export function TxBanner({ state, onClose }: { state: TxState; onClose: () => void }) {
   if (state.phase === "idle") return null;
   const link = "hash" in state && state.hash ? <HashText value={state.hash} /> : null;
   if (state.phase === "wallet") return <Callout tone="blue" title={`${state.label}: confirm in your wallet`}>Nothing is sent until you approve it.</Callout>;
@@ -762,7 +863,25 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
   };
 
   // Anyone: refund after expiry.
-  if (v.phase === "expired") {
+  if (v.phase === "expired" && v.funding.via === "budget" && v.funding.budget) {
+    const issue = issueFor();
+    boxes.push(
+      <ActionBox key="refund" title="Return the unpaid shares to the budget">
+        <p className="text-[0.8125rem] text-muted">
+          <Amount units={v.totals.locked} /> goes back to the maintainer&apos;s BountwinBudget balance, where they can reuse or withdraw it. Anyone can trigger it; the destination is fixed by the contracts.
+        </p>
+        <WalletGate issue={issue && issue.kind !== "bind" ? issue : null}>
+          <button
+            className="btn btn-primary w-fit"
+            disabled={txBusy}
+            onClick={() => tx.run("Refund", "refund", () => wallet!.client.writeContract({ address: v.funding.budget as Hash, abi: budgetAbi, functionName: "reclaimExpired", args: [v.fundingId as Hash], account: wallet!.client.account ?? wallet!.address, chain: wallet!.client.chain }))}
+          >
+            <Undo2 size={15} aria-hidden /> Return {formatAmount(BigInt(v.totals.locked))} tUSD8 to the budget
+          </button>
+        </WalletGate>
+      </ActionBox>,
+    );
+  } else if (v.phase === "expired") {
     const issue = issueFor();
     boxes.push(
       <ActionBox key="refund" title="Refund the unpaid shares">
@@ -782,7 +901,37 @@ function Actions({ v, refresh, tx }: { v: BountyView; refresh: () => Promise<voi
     );
   }
 
-  if (isM && v.status === "draft") {
+  if (isM && v.status === "draft" && v.funding.source === "budget") {
+    const ready = v.phase === "ready";
+    boxes.push(
+      <ActionBox key="fund" title={ready ? "Funding from your budget" : "Draft terms"} tone={ready ? "mint" : undefined}>
+        <p className="text-[0.8125rem] text-muted">
+          {ready
+            ? "Both contributors accepted. The Bountwin keeper funds this bounty from your budget; no signature from you is needed."
+            : `This bounty funds from your budget. As soon as @${v.developer.login} and @${v.reviewer.login} accept terms v${v.version}, the Bountwin keeper locks it in the escrow.`}
+        </p>
+        {v.funding.budgetError && (
+          <Callout tone="amber" title="The keeper could not fund it yet" action={<Link href="/app/budget" className="btn btn-secondary btn-sm">Open Budget</Link>}>
+            {v.funding.budgetError}
+          </Callout>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {ready && (
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => call(() => api(`/api/bounties/${v.id}/fundBudget`, { body: {} }))}>
+              <RefreshCw size={13} aria-hidden /> Try funding from the budget now
+            </button>
+          )}
+          <Link href={`/app/bounties/new?edit=${v.id}`} className="btn btn-secondary btn-sm"><Pencil size={13} aria-hidden /> Edit draft</Link>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => confirm("Cancel this draft? Nothing has been funded.") && call(() => api(`/api/bounties/${v.id}`, { method: "DELETE" }))}>
+            Cancel draft
+          </button>
+          <CopyButton value={`/app/bounties/${v.id}`} label="Copy link" />
+        </div>
+      </ActionBox>,
+    );
+  }
+
+  if (isM && v.status === "draft" && v.funding.source !== "budget") {
     const ready = v.phase === "ready";
     const total = BigInt(v.totalUnits);
     const lowToken = balances && balances.token < total;

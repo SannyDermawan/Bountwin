@@ -13,7 +13,7 @@ import {
   type WalletClient,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { addChainParams, chain, erc20Abi, viemChain } from "../chain";
+import { addChainParams, chain, erc20Abi, viemChain, BUDGET_ERRORS } from "../chain";
 import type { Persona } from "../types";
 
 type Eip1193 = {
@@ -114,7 +114,7 @@ export function friendly(e: unknown): WalletError {
   if (e instanceof BaseError) {
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     const name = revert?.data?.errorName;
-    if (name) return new WalletError(REVERTS[name] ?? `The contract rejected the call (${name}).`, "revert");
+    if (name) return new WalletError(REVERTS[name] ?? BUDGET_ERRORS[name] ?? `The contract rejected the call (${name}).`, "revert");
     if (/insufficient funds/i.test(e.message)) return new WalletError(`Not enough ${chain.native.symbol} for gas. Get some from the faucet, then refresh your balance.`, "funds");
     return new WalletError(e.shortMessage || "The transaction failed.", "other");
   }

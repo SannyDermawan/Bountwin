@@ -36,11 +36,17 @@ export type TermsInput = {
   version: number;
   /** Pay on CI proof: the agreed test, the failure that proves the bug, and who may attest. */
   proof?: { testPath: string; testName: string; expectedFailure: string; attestor: string } | null;
+  /**
+   * Optional ERC-8004 identity the reviewer must hold (agentId in the Identity Registry) and the minimum number of
+   * Bountwin ratings it needs. Hashed only when set, so every earlier bounty keeps its hash.
+   */
+  reviewerAgent?: { agentId: string; minFeedback: number } | null;
 };
 
-export const termsHash = ({ proof, ...t }: TermsInput) =>
+export const termsHash = ({ proof, reviewerAgent, ...t }: TermsInput) =>
   hashJson({
     ...t,
+    ...(reviewerAgent ? { reviewerAgent: { agentId: String(reviewerAgent.agentId), minFeedback: reviewerAgent.minFeedback } } : {}),
     developerAddress: t.developerAddress.toLowerCase(),
     reviewerAddress: t.reviewerAddress.toLowerCase(),
     escrow: t.escrow.toLowerCase(),

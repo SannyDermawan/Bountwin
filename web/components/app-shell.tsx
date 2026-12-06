@@ -187,6 +187,7 @@ function WalletButton() {
 const TABS = [
   { href: "/app", label: "Explore" },
   { href: "/app/work", label: "My work" },
+  { href: "/app/budget", label: "Budget" },
 ];
 
 export function AppHeader() {

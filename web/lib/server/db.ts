@@ -183,6 +183,32 @@ const MIGRATIONS: string[] = [
     UNIQUE (bounty_id, kind)
   );
   `,
+  // v3: funding from a BountwinBudget session, ERC-8004 reviewer identity, and events of the contracts next to
+  // the escrow (BountwinBudget, the ERC-8004 registries). The funding columns are not part of the terms hash;
+  // the reviewer identity joins it only when set, so earlier bounties keep their hash.
+  `
+  ALTER TABLE bounties ADD COLUMN funding_source TEXT NOT NULL DEFAULT 'wallet';
+  ALTER TABLE bounties ADD COLUMN funded_via TEXT;
+  ALTER TABLE bounties ADD COLUMN budget_error TEXT;
+  ALTER TABLE bounties ADD COLUMN reviewer_agent_id TEXT;
+  ALTER TABLE bounties ADD COLUMN min_reviewer_feedback INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE contract_events (
+    chain_id INTEGER NOT NULL,
+    contract TEXT NOT NULL,
+    tx_hash TEXT NOT NULL,
+    log_index INTEGER NOT NULL,
+    block_number INTEGER NOT NULL,
+    block_hash TEXT NOT NULL,
+    event TEXT NOT NULL,
+    key1 TEXT,
+    key2 TEXT,
+    bounty_id TEXT,
+    data TEXT NOT NULL,
+    PRIMARY KEY (chain_id, tx_hash, log_index)
+  );
+  CREATE INDEX contract_events_key1 ON contract_events(chain_id, contract, key1);
+  CREATE INDEX contract_events_bounty ON contract_events(chain_id, bounty_id);
+  `,
 ];
 
 // Turso (libSQL over HTTP) when TURSO_DATABASE_URL is set, as on Vercel; a local SQLite file otherwise.
@@ -220,8 +246,23 @@ export const now = () => Math.floor(Date.now() / 1000);
 type Row = Record<string, unknown>;
 type Arg = string | number | bigint | null;
 const txStore = new AsyncLocalStorage<Transaction>();
+
+// A local SQLite file has no busy timeout in the libSQL client, so two writers in this process (for example
+// the escrow indexer, the budget indexer and a page load) would fail with SQLITE_BUSY. Locally, every query and
+// transaction therefore runs one at a time. Turso (hosted) handles locking on its server and runs concurrently.
+const serial = !process.env.TURSO_DATABASE_URL;
+const gq = globalThis as unknown as { __bwdbQueue?: Promise<unknown> };
+function queued<T>(f: () => Promise<T>): Promise<T> {
+  if (!serial) return f();
+  const p = (gq.__bwdbQueue ?? Promise.resolve()).then(f, f);
+  gq.__bwdbQueue = p.catch(() => {});
+  return p;
+}
+
 async function exec(sql: string, args: Arg[]): Promise<ResultSet> {
-  return (txStore.getStore() ?? (await client())).execute({ sql, args: args as InValue[] });
+  const t = txStore.getStore();
+  if (t) return t.execute({ sql, args: args as InValue[] }); // already inside a queued transaction
+  return queued(async () => (await client()).execute({ sql, args: args as InValue[] }));
 }
 const rows = (rs: ResultSet) => rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])));
 
@@ -235,17 +276,20 @@ export const run = async (sql: string, ...args: Arg[]) => {
 /** Run fn in one write transaction; one/all/run inside it use the transaction. */
 export async function tx<T>(fn: () => Promise<T>): Promise<T> {
   if (txStore.getStore()) return fn();
-  const t = await (await client()).transaction("write");
-  try {
-    const r = await txStore.run(t, fn);
-    await t.commit();
-    return r;
-  } catch (e) {
-    await t.rollback().catch(() => {});
-    throw e;
-  } finally {
-    t.close();
-  }
+  // Callers keep transactions to database work only (no network inside), so holding the queue is brief.
+  return queued(async () => {
+    const t = await (await client()).transaction("write");
+    try {
+      const r = await txStore.run(t, fn);
+      await t.commit();
+      return r;
+    } catch (e) {
+      await t.rollback().catch(() => {});
+      throw e;
+    } finally {
+      t.close();
+    }
+  });
 }
 
 export function logActivity(bountyId: string, message: string, actor: string | null = null, ref: string | null = null) {

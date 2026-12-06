@@ -11,6 +11,10 @@ import { HttpError, randomId, requireWallet, type SessionUser } from "./session"
 import { attestorAddress } from "./attestor";
 import { agentLogins, isRehearsal } from "./github";
 import { checkFix, proofsOf, retryRepro } from "./proofs";
+import { fundFromBudget, keeperAddress } from "./budget";
+import { agentIdentity, agentOwner, agentReputation, ratedForBounty } from "./agents";
+import { indexExtras } from "./contract-index";
+import { erc8004, FEEDBACK_TAG } from "../erc8004";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 
@@ -48,6 +52,11 @@ export type BountyRow = {
   test_name: string | null;
   expected_failure: string | null;
   attestor_address: string | null;
+  funding_source: "wallet" | "budget";
+  funded_via: "wallet" | "budget" | null;
+  budget_error: string | null;
+  reviewer_agent_id: string | null;
+  min_reviewer_feedback: number;
 };
 
 type PrRow = { number: number; author_id: number; head_sha: string; base_ref: string; state: string; merged_at: string | null; merge_commit_sha: string | null; html_url: string; title: string; repo_id: number };
@@ -93,6 +102,11 @@ export type DraftInput = {
   expectedFailure?: string;
   /** Optional custom attestor; defaults to this server's attestor. */
   attestor?: string;
+  /** "budget": the Bountwin keeper funds it from the maintainer's BountwinBudget once both contributors accept. */
+  fundingSource?: "wallet" | "budget";
+  /** Optional ERC-8004 agent id the reviewer must own, and the minimum number of Bountwin ratings it needs. */
+  reviewerAgentId?: string | number | null;
+  minReviewerFeedback?: number;
 };
 
 async function validateDraft(u: SessionUser, d: DraftInput) {
@@ -170,6 +184,33 @@ async function validateDraft(u: SessionUser, d: DraftInput) {
     proof = { testPath, testName, expectedFailure, attestor };
   }
 
+  const fundingSource: BountyRow["funding_source"] = d.fundingSource === "budget" ? "budget" : "wallet";
+  if (fundingSource === "budget") {
+    const keeper = keeperAddress();
+    if (!chain.budget || !keeper) throw new HttpError(409, "Funding from a budget is not available on this server", "fundingSource");
+    if (!proof) throw new HttpError(400, "Funding from a budget needs Pay on CI proof: a budget session only funds bounties released by Bountwin's attestor", "fundingSource");
+    if (proof.attestor.toLowerCase() !== (attestorAddress() ?? "").toLowerCase())
+      throw new HttpError(400, "Funding from a budget uses Bountwin's attestor, the one your budget session pins", "fundingSource");
+    if ([developerAddress, reviewerAddress].some((a) => a.toLowerCase() === keeper.toLowerCase()))
+      throw new HttpError(400, "The keeper cannot be paid by the bounty it funds", "developerAddress");
+  }
+
+  let reviewerAgent: { agentId: string; minFeedback: number } | null = null;
+  const rawAgent = String(d.reviewerAgentId ?? "").trim().replace(/^#/, "");
+  const minFeedback = Number(d.minReviewerFeedback ?? 0);
+  if (!Number.isInteger(minFeedback) || minFeedback < 0 || minFeedback > 1000) throw new HttpError(400, "Enter a whole number of ratings from 0 to 1000", "minReviewerFeedback");
+  if (rawAgent) {
+    if (!/^\d{1,30}$/.test(rawAgent)) throw new HttpError(400, "Enter the agent's ERC-8004 id, a whole number", "reviewerAgentId");
+    if (!erc8004.identity) throw new HttpError(409, "There is no ERC-8004 identity registry on this network", "reviewerAgentId");
+    const owner = await agentOwner(rawAgent);
+    if (!owner) throw new HttpError(400, `ERC-8004 agent #${rawAgent} does not exist`, "reviewerAgentId");
+    if (owner.toLowerCase() !== reviewerAddress.toLowerCase())
+      throw new HttpError(400, `ERC-8004 agent #${rawAgent} belongs to ${owner.slice(0, 6)}…${owner.slice(-4)}, not the reviewer wallet`, "reviewerAgentId");
+    reviewerAgent = { agentId: rawAgent, minFeedback };
+  } else if (minFeedback > 0) {
+    throw new HttpError(400, "A minimum number of ratings needs an ERC-8004 agent id", "reviewerAgentId");
+  }
+
   return {
     repo,
     issue,
@@ -183,10 +224,14 @@ async function validateDraft(u: SessionUser, d: DraftInput) {
     acceptanceCriteria: d.acceptanceCriteria.trim().slice(0, 4000),
     baseBranch: d.baseBranch.trim(),
     proof,
+    fundingSource,
+    reviewerAgent,
   };
 }
 
-function termsOf(b: Omit<BountyRow, "terms_hash" | "status" | "funder_address" | "last_github_sync_at" | "last_github_error" | "created_at">): TermsInput {
+type TermsFields = Omit<BountyRow, "terms_hash" | "status" | "funder_address" | "last_github_sync_at" | "last_github_error" | "created_at" | "funded_via" | "budget_error">;
+
+function termsOf(b: TermsFields): TermsInput {
   return {
     chainId: chain.id,
     escrow: chain.escrow ?? ZERO,
@@ -210,6 +255,7 @@ function termsOf(b: Omit<BountyRow, "terms_hash" | "status" | "funder_address" |
       b.payout_mode === "proof"
         ? { testPath: b.test_path!, testName: b.test_name!, expectedFailure: b.expected_failure!, attestor: b.attestor_address! }
         : null,
+    reviewerAgent: b.reviewer_agent_id !== null ? { agentId: b.reviewer_agent_id, minFeedback: b.min_reviewer_feedback } : null,
   };
 }
 
@@ -244,6 +290,9 @@ export async function createDraft(u: SessionUser, d: DraftInput) {
     test_name: v.proof?.testName ?? null,
     expected_failure: v.proof?.expectedFailure ?? null,
     attestor_address: v.proof?.attestor ?? null,
+    funding_source: v.fundingSource,
+    reviewer_agent_id: v.reviewerAgent?.agentId ?? null,
+    min_reviewer_feedback: v.reviewerAgent?.minFeedback ?? 0,
   };
   const hash = termsHash(termsOf(row));
   try {
@@ -251,12 +300,13 @@ export async function createDraft(u: SessionUser, d: DraftInput) {
       `INSERT INTO bounties (id, funding_id, chain_id, repo_id, repo_full_name, issue_no, issue_title, title, acceptance_criteria, base_branch,
         maintainer_github_id, maintainer_login, developer_github_id, developer_login, developer_address, reviewer_github_id, reviewer_login,
         reviewer_address, total_units, reviewer_bps, expires_at, version, terms_hash, status, funder_address, created_at, updated_at,
-        payout_mode, test_path, test_name, expected_failure, attestor_address)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?)`,
+        payout_mode, test_path, test_name, expected_failure, attestor_address, funding_source, reviewer_agent_id, min_reviewer_feedback)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?)`,
       ...[row.id, row.funding_id, row.chain_id, row.repo_id, row.repo_full_name, row.issue_no, row.issue_title, row.title, row.acceptance_criteria,
         row.base_branch, row.maintainer_github_id, row.maintainer_login, row.developer_github_id, row.developer_login, row.developer_address,
         row.reviewer_github_id, row.reviewer_login, row.reviewer_address, row.total_units, row.reviewer_bps, row.expires_at, row.version, hash,
-        u.wallet, now(), now(), row.payout_mode, row.test_path, row.test_name, row.expected_failure, row.attestor_address],
+        u.wallet, now(), now(), row.payout_mode, row.test_path, row.test_name, row.expected_failure, row.attestor_address,
+        row.funding_source, row.reviewer_agent_id, row.min_reviewer_feedback],
     );
   } catch (e) {
     if (String(e).includes("UNIQUE")) throw new HttpError(409, `${v.repo.full_name}#${d.issueNo} already has an open bounty`, "issueNo");
@@ -296,17 +346,22 @@ export async function updateDraft(u: SessionUser, id: string, d: DraftInput & { 
     test_name: v.proof?.testName ?? null,
     expected_failure: v.proof?.expectedFailure ?? null,
     attestor_address: v.proof?.attestor ?? null,
+    funding_source: v.fundingSource,
+    reviewer_agent_id: v.reviewerAgent?.agentId ?? null,
+    min_reviewer_feedback: v.reviewerAgent?.minFeedback ?? 0,
   };
   const hash = termsHash(termsOf(next));
   // Optimistic lock: only succeeds if nobody changed the draft since the editor loaded it.
   const res = await run(
     `UPDATE bounties SET title=?, acceptance_criteria=?, base_branch=?, developer_github_id=?, developer_login=?, developer_address=?,
       reviewer_github_id=?, reviewer_login=?, reviewer_address=?, total_units=?, reviewer_bps=?, expires_at=?, version=?, terms_hash=?,
-      funder_address=?, updated_at=?, payout_mode=?, test_path=?, test_name=?, expected_failure=?, attestor_address=?
+      funder_address=?, updated_at=?, payout_mode=?, test_path=?, test_name=?, expected_failure=?, attestor_address=?,
+      funding_source=?, reviewer_agent_id=?, min_reviewer_feedback=?, budget_error=NULL
       WHERE id=? AND version=? AND status='draft'`,
     next.title, next.acceptance_criteria, next.base_branch, next.developer_github_id, next.developer_login, next.developer_address,
     next.reviewer_github_id, next.reviewer_login, next.reviewer_address, next.total_units, next.reviewer_bps, next.expires_at, next.version,
-    hash, u.wallet, now(), next.payout_mode, next.test_path, next.test_name, next.expected_failure, next.attestor_address, id, d.version,
+    hash, u.wallet, now(), next.payout_mode, next.test_path, next.test_name, next.expected_failure, next.attestor_address,
+    next.funding_source, next.reviewer_agent_id, next.min_reviewer_feedback, id, d.version,
   );
   if (res.changes === 0) throw new HttpError(409, "This draft changed since you opened it. Reload to see the latest terms.");
   await logActivity(id, `Terms updated to v${next.version}; both acceptances reset`, u.login);
@@ -330,11 +385,44 @@ export async function acceptTerms(u: SessionUser, id: string, version: number) {
   if (version !== b.version) throw new HttpError(409, `The terms changed to v${b.version}. Read them again before accepting.`);
   const address = role === "developer" ? b.developer_address : b.reviewer_address;
   requireWallet(u, address);
+  if (role === "reviewer" && b.reviewer_agent_id !== null) {
+    // The terms name an ERC-8004 agent: the reviewer's wallet must own it, with enough Bountwin ratings.
+    const owner = await agentOwner(b.reviewer_agent_id);
+    if (!owner || owner.toLowerCase() !== address.toLowerCase())
+      throw new HttpError(409, `This wallet does not own ERC-8004 agent #${b.reviewer_agent_id}, which the terms name as the reviewer`, "wallet");
+    if (b.min_reviewer_feedback > 0) {
+      const rep = await agentReputation(b.reviewer_agent_id);
+      if (rep.count < b.min_reviewer_feedback)
+        throw new HttpError(409, `Agent #${b.reviewer_agent_id} has ${rep.count} Bountwin rating${rep.count === 1 ? "" : "s"}; the terms require at least ${b.min_reviewer_feedback}`);
+    }
+  }
   await run(
     "INSERT OR IGNORE INTO acceptances (bounty_id, role, version, github_id, address, created_at) VALUES (?,?,?,?,?,?)",
     id, role, version, u.github_id, address, now(),
   );
   await logActivity(id, `${role === "developer" ? "Developer" : "Reviewer"} accepted terms v${version}`, u.login);
+  await maybeFundFromBudget(b);
+}
+
+/** A bounty that funds from the budget is funded by the keeper as soon as both contributors accept the same terms. */
+async function maybeFundFromBudget(b: BountyRow) {
+  if (b.funding_source !== "budget" || b.status !== "draft") return null;
+  const acc = await accepted(b.id, b.version);
+  if (!acc.has("developer") || !acc.has("reviewer")) return null;
+  if (b.expires_at <= now() + 300) return { error: "The expiry is too close to fund now. Edit the draft to move it later." };
+  if (termsHash(termsOf(b)) !== b.terms_hash) return { error: "Stored terms hash does not match; reload the draft" };
+  return fundFromBudget(b);
+}
+
+/** Maintainer retry: fund a Ready budget bounty now (for example after topping up the budget or renewing the session). */
+export async function fundNowFromBudget(u: SessionUser, id: string) {
+  const b = await mustRow(id);
+  if (b.maintainer_github_id !== u.github_id) throw new HttpError(403, "Only the maintainer can fund this bounty");
+  if (b.funding_source !== "budget") throw new HttpError(409, "This bounty is funded from a wallet, not a budget");
+  const r = await maybeFundFromBudget(b);
+  if (!r) throw new HttpError(409, "Both contributors must accept the current terms first, or funding is already on its way");
+  if ("error" in r) throw new HttpError(409, r.error, "budget");
+  return { hash: r.hash };
 }
 
 const accepted = async (id: string, version: number) =>
@@ -551,10 +639,11 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
   const known = sharesFromEvents(await eventsFor(b.funding_id));
   const final = (x: ShareStatus) => x === "paid" || x === "refunded";
   const done = b.status === "funded" && final(known.developer) && final(known.reviewer);
-  if (done) await reconcileTxs(id).catch(() => {});
+  if (done) await Promise.all([reconcileTxs(id).catch(() => {}), b.reviewer_agent_id !== null ? indexExtras() : null]);
   if (opts.sync !== false && b.status !== "cancelled" && !done) {
     // Rehearsal records have no real repository to sync with; their chain state still refreshes.
-    const [idx] = await Promise.all([indexEscrow(), rehearsal ? null : syncGithub(b, viewer?.access_token)]);
+    const [idx] = await Promise.all([indexEscrow(), indexExtras(), rehearsal ? null : syncGithub(b, viewer?.access_token)]);
+    if (b.status === "draft" && b.funding_source === "budget") await maybeFundFromBudget(b).catch(() => null);
     if (!idx.ok) {
       chainOk = false;
       chainError = idx.error;
@@ -575,8 +664,15 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
       chainError = e instanceof Error ? e.message.split("\n")[0] : "RPC unavailable";
     }
     if (oc && b.status === "draft") {
-      await tx(() => run("UPDATE bounties SET status='funded', funder_address=?, updated_at=? WHERE id=? AND status='draft'", oc!.funder, now(), id));
-      await logActivity(id, "Funding confirmed on-chain; terms are locked", null);
+      // Funded from a BountwinBudget: the escrow's funder is the budget contract, the maintainer's wallet stays the owner.
+      const viaBudget = !!chain.budget && oc.funder.toLowerCase() === chain.budget.toLowerCase();
+      await tx(() =>
+        run(
+          "UPDATE bounties SET status='funded', funder_address=?, funded_via=?, updated_at=? WHERE id=? AND status='draft'",
+          viaBudget ? b!.funder_address : oc!.funder, viaBudget ? "budget" : "wallet", now(), id,
+        ),
+      );
+      await logActivity(id, viaBudget ? "Funding confirmed on-chain from the maintainer's budget; terms are locked" : "Funding confirmed on-chain; terms are locked", null);
     }
     b = (await getRow(id))!;
   }
@@ -682,7 +778,15 @@ export async function loadBounty(id: string, viewer: SessionUser | null, opts: {
     repo: { id: b.repo_id, fullName: b.repo_full_name, url: `https://github.com/${b.repo_full_name}` },
     issue: { number: b.issue_no, title: b.issue_title, url: `https://github.com/${b.repo_full_name}/issues/${b.issue_no}` },
     baseBranch: b.base_branch,
-    maintainer: { githubId: b.maintainer_github_id, login: b.maintainer_login, address: s.funder ?? b.funder_address },
+    maintainer: { githubId: b.maintainer_github_id, login: b.maintainer_login, address: b.funded_via === "budget" ? b.funder_address : s.funder ?? b.funder_address },
+    funding: {
+      source: b.funding_source,
+      via: b.funded_via ?? (s.funder && chain.budget && s.funder.toLowerCase() === chain.budget.toLowerCase() ? "budget" : s.funder ? "wallet" : null),
+      budgetError: b.status === "draft" ? b.budget_error : null,
+      budget: chain.budget,
+      keeper: keeperAddress(),
+    },
+    reviewerAgent: b.reviewer_agent_id !== null ? await reviewerAgentView(b, viewer) : null,
     developer,
     reviewer,
     totalUnits: b.total_units,
@@ -800,6 +904,29 @@ export async function listBounties(viewer: SessionUser | null, t = now()): Promi
       reviewerBps: b.reviewer_bps, createdAt: b.created_at, rehearsal: isRehearsal(b.repo_full_name),
       phase, nextAction: b.payout_mode === "proof" && phase === "active" ? await proofSummary(b, s) : next, expiresAt: b.expires_at, roles, needs,
       payoutMode: b.payout_mode,
+      fundingSource: b.funding_source,
+      reviewerAgentId: b.reviewer_agent_id,
     };
   }));
+}
+
+async function reviewerAgentView(b: BountyRow, viewer: SessionUser | null): Promise<BountyView["reviewerAgent"]> {
+  const ident = await agentIdentity(b.reviewer_agent_id!).catch(() => null);
+  const rated = await ratedForBounty(b.id, b.funder_address).catch(() => null);
+  return {
+    agentId: b.reviewer_agent_id!,
+    minFeedback: b.min_reviewer_feedback,
+    registry: erc8004.identity,
+    reputation: erc8004.reputation,
+    owner: ident?.owner ?? null,
+    ownsReviewerWallet: !!ident?.owner && ident.owner.toLowerCase() === b.reviewer_address.toLowerCase(),
+    name: ident?.name ?? null,
+    registrationTx: ident?.registrationTx ?? null,
+    feedback: ident?.reputation ?? { count: 0, average: null, raters: 0 },
+    ratedByMaintainer: rated,
+    tag: FEEDBACK_TAG,
+    canRate:
+      !!viewer && viewer.github_id === b.maintainer_github_id && !!viewer.wallet && !!b.funder_address &&
+      viewer.wallet.toLowerCase() === b.funder_address.toLowerCase() && !rated,
+  };
 }
