@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createSession, upsertUser } from "@/lib/server/session";
+import { fetchRetry } from "@/lib/net";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
   const code = url.searchParams.get("code");
   if (!code) return fail("GitHub did not return a code");
 
-  const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+  const tokenRes = await fetchRetry("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   const token = (await tokenRes.json().catch(() => ({}))) as { access_token?: string; error_description?: string };
   if (!token.access_token) return fail(token.error_description ?? "GitHub sign-in failed");
 
-  const userRes = await fetch("https://api.github.com/user", {
+  const userRes = await fetchRetry("https://api.github.com/user", {
     headers: { Authorization: `Bearer ${token.access_token}`, Accept: "application/vnd.github+json", "User-Agent": "bountwin" },
   });
   if (!userRes.ok) return fail("Could not read your GitHub profile");

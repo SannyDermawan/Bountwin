@@ -1,5 +1,6 @@
 import "server-only";
 import { one, run } from "./db";
+import { fetchRetry } from "../net";
 
 // GitHub is the source of truth for work evidence. Two backends share one interface:
 // - "live": GitHub REST (OAuth app configured)
@@ -55,7 +56,7 @@ export const githubMode = (): "live" | "fixture" =>
 // ---------------- live ----------------
 async function gh<T>(path: string, token?: string | null): Promise<T> {
   const auth = token ?? process.env.GITHUB_TOKEN;
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await fetchRetry(`https://api.github.com${path}`, {
     headers: {
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",

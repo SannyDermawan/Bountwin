@@ -259,10 +259,23 @@ function queued<T>(f: () => Promise<T>): Promise<T> {
   return p;
 }
 
+/** Retry a database call when the network to Turso drops (connection reset); SQL errors are not retried. */
+const isNetworkError = (e: unknown) => /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|EAI_AGAIN/i.test(`${e} ${(e as { cause?: unknown })?.cause ?? ""}`);
+async function withRetry<T>(f: () => Promise<T>, tries = 4): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await f();
+    } catch (e) {
+      if (serial || i >= tries - 1 || !isNetworkError(e)) throw e;
+      await new Promise((r) => setTimeout(r, 400 * 2 ** i));
+    }
+  }
+}
+
 async function exec(sql: string, args: Arg[]): Promise<ResultSet> {
   const t = txStore.getStore();
   if (t) return t.execute({ sql, args: args as InValue[] }); // already inside a queued transaction
-  return queued(async () => (await client()).execute({ sql, args: args as InValue[] }));
+  return queued(() => withRetry(async () => (await client()).execute({ sql, args: args as InValue[] })));
 }
 const rows = (rs: ResultSet) => rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])));
 
@@ -277,7 +290,8 @@ export const run = async (sql: string, ...args: Arg[]) => {
 export async function tx<T>(fn: () => Promise<T>): Promise<T> {
   if (txStore.getStore()) return fn();
   // Callers keep transactions to database work only (no network inside), so holding the queue is brief.
-  return queued(async () => {
+  // A transaction that failed on the network was rolled back (or never started), so it is retried whole.
+  return queued(() => withRetry(async () => {
     const t = await (await client()).transaction("write");
     try {
       const r = await txStore.run(t, fn);
@@ -289,7 +303,7 @@ export async function tx<T>(fn: () => Promise<T>): Promise<T> {
     } finally {
       t.close();
     }
-  });
+  }));
 }
 
 export function logActivity(bountyId: string, message: string, actor: string | null = null, ref: string | null = null) {

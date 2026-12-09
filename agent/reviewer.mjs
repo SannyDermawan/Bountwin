@@ -21,6 +21,18 @@ import { privateKeyToAccount } from "viem/accounts";
 import { validateTestOutput } from "./lib/guard.mjs";
 import { buildMessages } from "./lib/prompt.mjs";
 
+// Retry network failures (connection reset, DNS); HTTP errors are returned as they are.
+async function fetchRetry(input, init, tries = 4) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(input, init);
+    } catch (e) {
+      if (i >= tries - 1) throw e;
+      await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+    }
+  }
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 for (const f of [path.join(here, ".env"), path.join(here, "..", ".env")]) {
   if (!existsSync(f)) continue;
@@ -49,7 +61,7 @@ if (!LLM_KEY) die("set API_KEY_GROQ (or LLM_API_KEY) in .env");
 // ------------------------------------------------------------------ Bountwin API (cookie session)
 let cookie = "";
 async function bw(pathname, { method = "GET", body } = {}) {
-  const res = await fetch(BASE + pathname, {
+  const res = await fetchRetry(BASE + pathname, {
     method: body !== undefined && method === "GET" ? "POST" : method,
     headers: { "content-type": "application/json", origin: BASE, ...(cookie ? { cookie } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -67,7 +79,7 @@ async function bw(pathname, { method = "GET", body } = {}) {
 
 // ------------------------------------------------------------------ GitHub (live mode only)
 async function gh(pathname, { method = "GET", body } = {}) {
-  const res = await fetch(`https://api.github.com${pathname}`, {
+  const res = await fetchRetry(`https://api.github.com${pathname}`, {
     method,
     headers: {
       Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
@@ -118,6 +130,9 @@ async function pushLive(repo, base, testPath, content, issueNo, testName, existi
   });
   if (existing) return existing;
   const owner = target.split("/")[0];
+  // A rerun after a crash reuses the PR that is already open for this branch.
+  const [open] = await gh(`/repos/${repo}/pulls?state=open&head=${owner}:${branch}`).catch(() => []);
+  if (open?.number) return open.number;
   const pr = await gh(`/repos/${repo}/pulls`, {
     method: "POST",
     body: {
@@ -133,7 +148,7 @@ async function pushLive(repo, base, testPath, content, issueNo, testName, existi
 // ------------------------------------------------------------------ LLM
 async function pickModel() {
   if (process.env.LLM_MODEL) return process.env.LLM_MODEL;
-  const res = await fetch(`${LLM_BASE}/models`, { headers: { Authorization: `Bearer ${LLM_KEY}` } });
+  const res = await fetchRetry(`${LLM_BASE}/models`, { headers: { Authorization: `Bearer ${LLM_KEY}` } });
   const ids = (await res.json()).data?.map((m) => m.id) ?? [];
   const prefer = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
   return prefer.find((m) => ids.includes(m)) ?? ids.find((m) => !/whisper|guard|orpheus|tts/.test(m)) ?? die("no usable chat model");
@@ -141,7 +156,7 @@ async function pickModel() {
 
 async function writeTest(model, ctx, feedback) {
   const messages = buildMessages(ctx, feedback);
-  const res = await fetch(`${LLM_BASE}/chat/completions`, {
+  const res = await fetchRetry(`${LLM_BASE}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${LLM_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ model, temperature: 0.1, response_format: { type: "json_object" }, messages }),
@@ -242,6 +257,11 @@ for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       console.log(`\nDone. ${BASE}/app/bounties/${bountyId}`);
       process.exit(0);
     } catch (e) {
+      if (e.status >= 500 && wait < 40) {
+        log("wait", `the server failed (${e.message}); trying again`);
+        await new Promise((r) => setTimeout(r, 5_000));
+        continue;
+      }
       if (e.status === 409 && /CI has not reported/.test(e.message) && wait < 40) {
         if (wait === 0) log("wait", "waiting for the bountwin-verify check on GitHub");
         await new Promise((r) => setTimeout(r, 15_000));
