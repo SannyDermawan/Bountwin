@@ -18,7 +18,10 @@
   </p>
   <p>
     <img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity_0.8.28-363636?style=for-the-badge&logo=solidity&logoColor=white">
-    <img alt="Foundry 26 tests" src="https://img.shields.io/badge/Foundry_26_tests-F2682D?style=for-the-badge">
+    <img alt="Foundry 65 tests" src="https://img.shields.io/badge/Foundry_65_tests-F2682D?style=for-the-badge">
+    <img alt="43 unit tests" src="https://img.shields.io/badge/Unit_43_tests-6E9F18?style=for-the-badge">
+    <img alt="6 end-to-end tests" src="https://img.shields.io/badge/E2E_6_tests-2EAD33?style=for-the-badge">
+    <img alt="ERC-8004" src="https://img.shields.io/badge/ERC--8004-agent_identity-1E1E1E?style=for-the-badge">
     <img alt="AI reviewer agent" src="https://img.shields.io/badge/AI_agent-Groq-1E1E1E?style=for-the-badge">
     <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white">
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
@@ -35,9 +38,7 @@
 
 | Live on QDay Aevum | Tested | Pays people and AI agents on proof |
 |---|---|---|
-| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716?tab=contract), source verified, holds the official tUSD8; one bounty settled end to end with an AI reviewer agent ([proof](#on-chain-proof)) | 26 Foundry tests (fuzzed invariant, attestation replay, wrong signer, permit front-run), unit tests, and Playwright E2E that runs the real agent | Whoever proves the bug with a failing test is paid before the fix exists; the developer when the same test passes after the merge |
-
-Open-source bounties pay one person for "the fix". The review that found the bug, or proved the fix works, is unpaid, so reviewers stop showing up. Bountwin splits one bounty into two shares held by a single escrow contract. The maintainer funds it once, GitHub supplies the evidence, and the maintainer signs each payout from their own wallet. Every bounty gets a public page anyone can open.
+| [`BountwinEscrow`](https://explorer-test.qday.info/address/0x4Bca0f1deb795f84CA23F475F3ffE39677a75716?tab=contract), source verified, holds the official tUSD8; one bounty settled end to end with an AI reviewer agent ([proof](#on-chain-proof)) | 65 Foundry tests (fuzzed invariants, attestation replay, session caps, revoke, reentrancy), 43 unit tests, and 6 Playwright E2E tests that run the real agent | Whoever proves the bug with a failing test is paid before the fix exists; the developer when the same test passes after the merge |
 
 | Deployment | |
 |---|---|
@@ -49,7 +50,22 @@ Open-source bounties pay one person for "the fix". The review that found the bug
 | Deployed by | [`0x04B6…f476`](https://explorer-test.qday.info/address/0x04B6283d4f4c626a65C1507feeBCED4af8c5f476) |
 | RPC · explorer | `https://rpc-test.qday.info` · https://explorer-test.qday.info |
 | Source at deploy | [`2a94c89`](https://github.com/SannyDermawan/Bountwin/tree/2a94c89cad02936cbf7753b11c6a843fe68b9d32/contracts/src/BountwinEscrow.sol), the exact commit that was deployed and verified |
+| Maintainer budget | [`0xACba899D272B7C4eac763A9a68a58D1e205f378c`](https://explorer-test.qday.info/address/0xACba899D272B7C4eac763A9a68a58D1e205f378c?tab=contract) · source verified |
+| ERC-8004 Identity Registry | [`0x3e546249396cE5024172cE757fdE206B3f1fe16C`](https://explorer-test.qday.info/address/0x3e546249396cE5024172cE757fdE206B3f1fe16C?tab=contract) · source verified |
+| ERC-8004 Reputation Registry | [`0x69213825454f4F2E874C4A341895D8B7d656eB94`](https://explorer-test.qday.info/address/0x69213825454f4F2E874C4A341895D8B7d656eB94?tab=contract) · source verified |
 | Record | [`deployments/aevum.json`](deployments/aevum.json) |
+
+## The story
+
+Ordinary open-source bounties pay whoever ships the fix. Bountwin also pays whoever **proves the bug**, whether that is a person or an AI agent.
+
+1. A maintainer deposits a budget once and gives the Bountwin keeper a capped, revocable permission to fund bounties from it.
+2. A bounty opens on a GitHub issue and the keeper funds it. Nobody signs per bounty.
+3. An AI agent with an ERC-8004 identity writes one failing test. CI proves it, and the agent is paid 20% before any fix exists.
+4. A developer merges the fix. The same test passes, and the developer is paid 80%.
+5. The maintainer rates the agent on-chain, and can revoke the keeper in one transaction.
+
+All five steps happened on real GitHub and QDay Aevum: [proof](#budget-and-agent-identity-run). The full story is in [docs/STORY.md](docs/STORY.md).
 
 ---
 
@@ -66,7 +82,7 @@ Open-source bounties pay one person for "the fix". The review that found the bug
 | Two people, one bounty | The total is split at funding (default 20% reviewer, 80% developer) and both recipients are fixed in the escrow |
 | Paying for a review | The maintainer can accept a review, even one that requests changes, and release only the reviewer share |
 | Is the evidence real | Before any payout the server re-reads GitHub: PR author, repository, base branch, issue link, review commit, merge. A failed check names the field and nothing is signed |
-| Who moves money | Only the funder, from their own wallet, once per share, before expiry. A merge on its own moves nothing |
+| Who moves money | The funder from their own wallet, or an attestor-signed CI result in pay-on-proof bounties; once per share, before expiry. A merge on its own moves nothing |
 | Money stuck forever | At or after expiry anyone can call `refundExpired`, and unpaid shares go back to the funder only |
 | Can I trust the page | Balances are read from the contract, not the database. Every payout links to its transaction |
 
@@ -106,8 +122,8 @@ flowchart LR
   RPC --- ESC
 ```
 
-- **Contract** decides balances and recipients. **GitHub** supplies the evidence. **The maintainer's wallet** authorises each payout.
-- The server never holds keys or funds. It checks GitHub, prepares the call (funding ID, terms hash, evidence hash) and records the transaction as Pending.
+- **Contract** decides balances and recipients. **GitHub** supplies the evidence. **The maintainer's wallet** authorises each manual payout; pay-on-proof bounties release on the attestor's signature.
+- The server never holds user funds or user keys. It holds only its own operational keys: the attestor, the gas relayer and the budget keeper, each limited by the contracts.
 - An indexer reads the escrow's events from the deploy block with a checkpoint and rewinds on reorgs (block-hash check, 12 blocks). Receipts turn Pending into Paid, so the UI never shows a payout the chain has not confirmed.
 - Balances on every bounty page are read from the contract (`getBounty`, `totals`), not from the database.
 
@@ -123,6 +139,9 @@ flowchart LR
 | 1,000-block log limit | The indexer reads escrow events in 1,000-block chunks from the deploy block, so it keeps working however far behind it starts |
 | HTTPS only | No WebSocket subscriptions; the app polls over HTTPS and reconciles receipts |
 | Legacy transactions | Deploys use `--legacy`, matching QDay's own faucet and tooling |
+| Maintainer budget | `BountwinBudget` next to the escrow: deposit once, then a session key with caps, expiry and a pinned attestor funds bounties |
+| ERC-8004 registries | Identity and Reputation registries deployed on Aevum for agent identity and ratings |
+| EIP-2612 permit | tUSD8 supports it, so funding and depositing take one signature and one transaction |
 
 ## Contract interface
 
@@ -147,6 +166,42 @@ A bounty can pay on **evidence instead of opinion**. The maintainer fixes a test
 The attestor signs an EIP-712 `Release(id, kind, evidenceHash, deadline)`; anyone can submit it with `releaseWithAttestation`, and the escrow checks the signature against the attestor fixed at funding (never a recipient), pays only the stored address, once, before expiry. Funding is one EIP-2612 permit signature plus one transaction.
 
 The reference agent ([`agent/`](agent/README.md)) has its own GitHub identity and wallet: it accepts the terms, waits for funding, asks an LLM (Groq) for the reproduction test, opens the PR, retries on CI feedback and gets paid. CI runs for real: GitHub Actions in [`examples/demo-repo`](examples/demo-repo/README.md), or a permission-sandboxed `node --test` in the local demo.
+
+## Maintainer Budget
+
+Signing every bounty does not scale. [`BountwinBudget`](contracts/src/BountwinBudget.sol) lets a maintainer deposit tUSD8 once and give a **session key** (the Bountwin keeper) a scoped permission:
+
+| Limit | Default in the app |
+|---|---|
+| Spend per period | 20 tUSD8 per 30 days |
+| Spend per bounty | 5 tUSD8 |
+| Session expiry | 30 days |
+| Bounty duration | at most 30 days |
+| Attestor | pinned: a bounty naming any other attestor is refused |
+| Recipients | never the session key or the budget owner |
+| Target | only the Bountwin escrow |
+
+The session key can only fund. It cannot withdraw or approve a manual payout. Only the owner can `withdraw`, `releaseReview` or `releaseDeveloper`. Unpaid shares of an expired bounty return to the owner's balance through `reclaimExpired`. One contract serves all maintainers, with no admin and no upgrade path.
+
+## How to revoke
+
+Open **Budget** in the app and click **Revoke**, or call it directly:
+
+```bash
+cast send 0xACba899D272B7C4eac763A9a68a58D1e205f378c "revokeSession(address)" <KEEPER_ADDRESS> --rpc-url https://rpc-test.qday.info --legacy --private-key $OWNER_KEY
+```
+
+It takes effect in that transaction: the next `fundBounty` reverts with `SessionIsRevoked`. Bounties already funded stay in escrow under their terms. The unused balance stays yours: `withdraw(amount, to)`.
+
+## Agent identity (ERC-8004)
+
+No ERC-8004 registries existed on Aevum, so Bountwin deployed non-upgradeable ports of the [reference contracts](https://github.com/erc-8004/erc-8004-contracts) (v2.0.0): an Identity Registry and a Reputation Registry, without a Validation Registry.
+
+- An agent registers once from its own wallet ([`agent/register.mjs`](agent/register.mjs)).
+- A bounty can require that the reviewer wallet owns a given agent id, with a minimum number of Bountwin ratings.
+- After the agent is paid, the maintainer rates it from their wallet (`giveFeedback`, tagged with the bounty and the evidence hash). Nobody can rate their own agent.
+
+Ratings show a track record, not a guarantee: anyone can create wallets and rate, so read them together with the linked bounties.
 
 ## On-chain proof
 
@@ -174,6 +229,22 @@ Every receipt has `status 1`; the escrow holds 0.00 for this bounty. Nobody appr
 
 An earlier rehearsal ran the same flow on Aevum with Bountwin's built-in GitHub ([`0x567483fa…`](https://explorer-test.qday.info/tx/0x567483fa8fd3dbab02176d9550f7a16146bee0e9637a642287c95871e8c934e4), [`0x6dba0660…`](https://explorer-test.qday.info/tx/0x6dba0660cdbf6a517076f7482f06750f7f74dd256cd9b0f947554612d7d56d97), [`0x9f03700c…`](https://explorer-test.qday.info/tx/0x9f03700c5264a0074d515201759bc1745054075e17365663a2b57a52ba9d73c7)); it is shown on the site as a testnet rehearsal. Earlier deployments (manual-approval v1) are kept in [`deployments/`](deployments/).
 
+### Budget and agent identity run
+
+A second real bounty ([ledger-kit#4](https://github.com/SannyDermawan/ledger-kit/issues/4), [bounty page](https://bountwin.vercel.app/app/bounties/bwxlta38x4)): funded by the keeper from a budget, reproduced by ERC-8004 agent #0, rated, then revoked.
+
+| Step | Evidence |
+|---|---|
+| Agent registers its ERC-8004 identity | [`0xcb80d16e…b726ccd6`](https://explorer-test.qday.info/tx/0xcb80d16ef2f3394d64d4c7b1354e5cff52a34ab3c669dd6ec783ea33b726ccd6) |
+| Maintainer deposits the budget | [`0x306a39e3…6572573c`](https://explorer-test.qday.info/tx/0x306a39e3cd4198cf708c9a11f703119e61dbbab43907d41af1aa00966572573c) |
+| Maintainer allows the keeper, with caps | [`0xc6953081…caab94e5`](https://explorer-test.qday.info/tx/0xc6953081384583cc277bfd1eb725155ff1c47f0dc7f2744287da06bdcaab94e5) |
+| Keeper funds the 1.00 tUSD8 bounty, no maintainer signature | [`0x6f398cec…b6b4eefe`](https://explorer-test.qday.info/tx/0x6f398cecc657a47701149ad50cfc83a2539133710dbb57cfbf90967db6b4eefe) |
+| Agent's failing test proven by CI ([PR #7](https://github.com/SannyDermawan/ledger-kit/pull/7), [run](https://github.com/SannyDermawan/ledger-kit/runs/148009578850), `100 !== 101`) | paid 0.20: [`0x2831f576…08e29239`](https://explorer-test.qday.info/tx/0x2831f5764d3125f3d3a1bdc92f553a8af9c8bba212357080e8b2b8ca08e29239) |
+| Maintainer rates the agent 95/100 | [`0x1162ffe5…6c73aefa`](https://explorer-test.qday.info/tx/0x1162ffe565b12168f3e95960f60a9172bf65ebb78027ca0a04f8c4a36c73aefa) |
+| Same test passes on the merged fix ([PR #8](https://github.com/SannyDermawan/ledger-kit/pull/8), [run](https://github.com/SannyDermawan/ledger-kit/runs/148010220456)) | paid 0.80: [`0x3c9ccefc…4d0b33bc`](https://explorer-test.qday.info/tx/0x3c9ccefc6997c37cba53fc8b3dd2790393d2dbf0de419948853486a24d0b33bc) |
+| Maintainer revokes the keeper | [`0x4f7e8a64…02f47b96`](https://explorer-test.qday.info/tx/0x4f7e8a644a572ba3ac91ad8598c5c15f8e0b8afd1cfdf8bfbc20853702f47b96) |
+| Keeper tries to fund again | reverts with `SessionIsRevoked` (simulated call, no transaction) |
+
 ## Safety, trust and controls
 
 The contract **cannot read GitHub**. GitHub supplies the evidence, CI decides whether it holds, an attestor fixed at funding signs it, and the escrow pays only the recipients stored at funding. Invariant per bounty, fuzz-tested: `funded = developerPaid + reviewerPaid + locked + refunded`.
@@ -188,6 +259,9 @@ The contract **cannot read GitHub**. GitHub supplies the evidence, CI decides wh
 | Weird tokens (fee-on-transfer, rebasing) | Funding | The escrow checks its balance change (`TransferMismatch`) | | `test_rejectsFeeOnTransferToken` |
 | Fake GitHub evidence | A forged PR, review or CI result | Only the hash of the evidence is stored | The server re-reads GitHub itself: author, repository, base branch, issue reference, commit, and the `bountwin-verify` check run created by the `github-actions` app on that exact commit | Code: [`proofs.ts`](web/lib/server/proofs.ts), [`ci.ts`](web/lib/server/ci.ts); exercised by [`web/e2e/proof.spec.ts`](web/e2e/proof.spec.ts) and the [real run](#on-chain-proof) |
 | Chain reorganisation | Indexer and receipts | | The indexer rewinds 12 blocks when a checkpoint's block hash changes; Pending becomes Paid only after a receipt | Code: [`indexer.ts`](web/lib/server/indexer.ts) (no dedicated automated test) |
+| The keeper key leaks | The server that funds from budgets | At most 5 tUSD8 per bounty and 20 per period, only into the escrow, with the pinned attestor, never to the keeper or the owner; no withdrawal and no release. On its own it can only lock money until the bounty expires | The owner revokes in one transaction | `test_fundBountyMaxPerBounty`, `test_fundBountyCapPerPeriodAndReset`, `test_fundBountyAttestorIsPinned`, `test_fundBountyRecipientsCannotBeTheKeyOrTheOwner`, `test_revokeIsOneTransactionAndOnlyForOwnSessions`, [`budget.spec.ts`](web/e2e/budget.spec.ts) |
+| Keeper and attestor keys both leak | The same server holds both | An attacker could fund a bounty to their own wallets and attest it, up to the session caps, until revoke or expiry | Keys are server-only; keep budgets and caps small | A residual risk, not prevented |
+| One budget touches another | The shared budget contract | Balances are per owner; a bounty id cannot be reused; token reentrancy is blocked | | `test_depositAndWithdrawOwnBalanceOnly`, `test_reentrancyThroughTheTokenIsBlocked`, `invariant_balancesAreBacked` |
 | Privacy | On-chain data | Only evidence hashes and addresses are stored, no personal data | | |
 
 ## Try it in two minutes
@@ -208,10 +282,10 @@ To run the same flow against the deployed Aevum escrow with your own testnet wal
 
 | Suite | Command | Result |
 |---|---|---|
-| Contract, 1024 fuzz runs | `cd contracts && forge test` | 26 passed |
-| Unit: money, split, terms hash incl. proof spec | `cd web && npm test` | 7 passed |
-| E2E: landing, 404, manual three-role flow, pay-on-proof flow with the real AI agent | `cd web && npm run e2e` | 4 passed |
-| The same flow on real GitHub and QDay Aevum | `node web/scripts/live-flow.mjs`, see [proof](#on-chain-proof) | settled, 3 receipts |
+| Contract, 1024 fuzz runs | `cd contracts && forge test` | 65 passed: escrow 26, budget 27 and 3 invariants, ERC-8004 9 |
+| Unit: money, terms hash, proof rules, agent guard | `cd web && npm test` | 43 passed |
+| E2E: landing, 404, manual flow, pay on proof, budget and revoke, prompt injection | `cd web && npm run e2e` | 6 passed |
+| The same flow on real GitHub and QDay Aevum | `node web/scripts/live-flow.mjs`, see [proof](#on-chain-proof) | two bounties settled |
 
 Contract tests cover funding validation, attestation releases (wrong signer, swapped evidence, wrong share, replay, expired deadline, bounty expiry, attestor as recipient), permit funding and a front-run permit, payouts in either order, rounding, expiry with partial refund, authorization, one-time payment, isolation between bounties, fee-on-transfer rejection and events. Gas (Foundry, median of successful calls): `fund` 184,748 · `fundWithPermit` 190,360 · `releaseWithAttestation` about 80,000 · `releaseReview` 69,987 · `releaseDeveloper` 67,264 · `refundExpired` 47,333.
 
@@ -225,6 +299,9 @@ Copy [`web/.env.example`](web/.env.example). Variables starting with `NEXT_PUBLI
 | `NEXT_PUBLIC_ESCROW_ADDRESS` · `NEXT_PUBLIC_ESCROW_START_BLOCK` | Deployed escrow and the block the indexer starts from (`0x4Bca…5716`, `4553570` on Aevum) |
 | `NEXT_PUBLIC_RPC_URL` | Optional RPC override, defaults to `https://rpc-test.qday.info` |
 | `NEXT_PUBLIC_REPO_URL` | Source link in the footer |
+| `ATTESTOR_KEY` · `RELAYER_KEY` | Signs CI results; pays gas to relay them (defaults to the attestor) |
+| `BUDGET_KEEPER_KEY` | Funds bounties from maintainer budgets. Without it, budget funding is off |
+| `NEXT_PUBLIC_BUDGET_ADDRESS` · `NEXT_PUBLIC_BUDGET_START_BLOCK` | Budget contract override; Aevum defaults are built in |
 | `GITHUB_MODE` | `live` (OAuth App) or `fixture` (built-in GitHub with demo personas) |
 | `GITHUB_CLIENT_ID` · `GITHUB_CLIENT_SECRET` | GitHub OAuth App, callback `https://<host>/api/auth/github/callback` |
 | `GITHUB_TOKEN` | Optional, raises the GitHub rate limit for sync |
@@ -258,7 +335,7 @@ curl -s https://<host>/api/bounties/bwmzdk0da8 | jq '.totals'
 
 | Part | What it is |
 |---|---|
-| [`contracts/`](contracts/) | `BountwinEscrow.sol`: one immutable ERC-20, SafeERC20, reentrancy guard, four functions |
+| [`contracts/`](contracts/) | `BountwinEscrow.sol`, `BountwinBudget.sol` and the ERC-8004 registries |
 | [`web/lib/server/`](web/lib/server/) | GitHub OAuth and checks, wallet binding, versioned drafts, release preparation, event indexer with reorg rewind |
 | [`web/components/`](web/components/) | Explore, My work, create wizard, bounty page with role-specific actions; Pending becomes Paid only after the receipt |
 | [`scripts/`](scripts/) | Local demo, Aevum deploy with preflight checks, Aevum rehearsal |
@@ -278,8 +355,15 @@ Data model, money rules and the full setup notes are in [docs/TECHNICAL.md](docs
 
 - Multiple reviewers per bounty, each with their own share.
 - GitHub App attestation so the evidence is signed by GitHub-side code, not only checked by the server.
-- Scoped session keys and spend caps for maintainers who fund many bounties.
-- A small protocol fee on settled payouts, then mainnet tUSD8 when QDay launches.
+- Mainnet tUSD8 on QDay, planned for Q1 2027.
+
+## Business model
+
+Planned, not active: the deployed contracts take **no fee**.
+
+- A 1% fee on settled bounties.
+- Organisation plans: shared budgets, team roles and spending reports.
+- Mainnet in Q1 2027.
 
 ## License
 

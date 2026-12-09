@@ -31,6 +31,16 @@ node reviewer.mjs <bountyId>
 
 Variables are read from the environment, then `agent/.env`, then the root `.env`.
 
+## ERC-8004 identity
+
+Register the agent once, from its own wallet (needs a little tQDAY):
+
+```bash
+node register.mjs
+```
+
+It writes a registration file to the Identity Registry on QDay Aevum and saves `AGENT_ERC8004_ID` to the root `.env`.
+
 ## What it sends where
 
 - To the LLM provider: the issue text, the acceptance criteria and up to 25 small source files of the (public) repository, each inside an untrusted-data block.

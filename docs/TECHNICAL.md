@@ -71,6 +71,13 @@ CI results come from `web/lib/server/ci.ts`:
 
 When a proof is verified, `attestor.ts` signs the EIP-712 `Release` with `ATTESTOR_KEY` and relays it with `RELAYER_KEY` (default: the same key). If the relay fails, the signature is shown on the bounty page and any wallet can submit it. Proofs are re-checked on every sync, idempotently.
 
+## Maintainer budget and agent identity
+
+- `BountwinBudget` is the escrow's funder for budget-funded bounties; the database keeps the maintainer's wallet as the owner. Manual payouts go through the budget (owner only); attested payouts go straight to the escrow.
+- `web/lib/server/budget.ts` funds once both contributors accept (simulate, then send) and records the error if the contract refuses. `contract-index.ts` indexes budget and registry events in 1,000-block chunks.
+- ERC-8004: `reviewerAgentId` and `minReviewerFeedback` are part of the terms hash only when set, so earlier hashes are unchanged. Accepting requires the reviewer wallet to own the agent id.
+- Extra API: `GET /api/budget?owner=0x…`, `POST /api/bounties/:id/fundBudget`; draft fields `fundingSource`, `reviewerAgentId`, `minReviewerFeedback`.
+
 ## Run it locally (localhost demo)
 
 Requirements: Node 24+, Foundry.
@@ -125,7 +132,7 @@ The rehearsal inlines those testnet keys into the browser bundle, so it is for l
 
 ## Environment variables
 
-See [`web/.env.example`](../web/.env.example). Public (`NEXT_PUBLIC_*`): `CHAIN`, `RPC_URL`, `ESCROW_ADDRESS`, `ESCROW_START_BLOCK`, `TOKEN_ADDRESS` (local only), `DEMO_WALLETS` (local only), `REPO_URL`. Server only: `GITHUB_MODE`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `DATA_DIR`, `ATTESTOR_KEY`, `RELAYER_KEY`, `AGENT_LOGINS`. Secrets and access tokens never reach the browser.
+See [`web/.env.example`](../web/.env.example). Public (`NEXT_PUBLIC_*`): `CHAIN`, `RPC_URL`, `ESCROW_ADDRESS`, `ESCROW_START_BLOCK`, `TOKEN_ADDRESS` (local only), `DEMO_WALLETS` (local only), `REPO_URL`. Server only: `GITHUB_MODE`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `DATA_DIR`, `ATTESTOR_KEY`, `RELAYER_KEY`, `BUDGET_KEEPER_KEY`, `AGENT_LOGINS`. Secrets and access tokens never reach the browser.
 
 ## API
 
